@@ -5,6 +5,7 @@ import Skeleton from "@mui/material/Skeleton";
 import Typography from "@mui/material/Typography";
 import ControlPanel from "../components/ControlPanel";
 import FiringChart from "../components/FiringChart";
+import HeatworkSummary from "../components/HeatworkSummary";
 import PidStatsTable from "../components/PidStatsTable";
 import ZoneCard from "../components/ZoneCard";
 import { fetchConfig, fetchProfiles } from "../api/http";
@@ -80,6 +81,9 @@ export default function DashboardPage() {
   const allZoneStates = zoneIds
     .map((id) => zoneData[id]?.state)
     .filter((s): s is OvenState => s !== null && s !== undefined);
+  const zoneHeatwork = allZoneStates.flatMap(({ zone, zone_name, heatwork }) => (
+    zoneData[zone]?.connected && heatwork ? [{ ...heatwork, name: zone_name }] : []
+  ));
 
   const anyDisconnected = zoneIds.some((id) => !zoneData[id]?.connected);
 
@@ -101,6 +105,8 @@ export default function DashboardPage() {
         selectedProfile={selectedProfile}
         onProfileChange={setSelectedProfile}
       />
+
+      <HeatworkSummary zones={zoneHeatwork} zoneCount={zoneIds.length} />
 
       {/* ── 2. Zone status cards (side by side) ── */}
       <Grid container spacing={2}>

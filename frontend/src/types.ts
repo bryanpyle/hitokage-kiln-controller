@@ -31,6 +31,15 @@ export interface PidStats {
   out?: number;
 }
 
+/** Read-only estimate for the current or most recent firing in one zone. */
+export interface ZoneHeatwork {
+  started_at: number;
+  ended_at: number | null;
+  phase: "firing" | "cooling" | "complete";
+  estimate: { cone: string; rank: number } | null;
+  outside_chart: boolean;
+}
+
 /** Oven state snapshot sent by OvenWatcher every tick. */
 export interface OvenState {
   zone: number;
@@ -49,6 +58,7 @@ export interface OvenState {
   profile: string | null;
   pidstats: PidStats;
   catching_up: boolean;
+  heatwork?: ZoneHeatwork | null;
 }
 
 /**

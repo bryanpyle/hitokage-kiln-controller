@@ -188,6 +188,11 @@ For local development: http://127.0.0.1:8081
 
 The frontend must be built before the UI will load — see the Raspberry Pi deployment section above.
 
+The dashboard displays estimated cone equivalents for each zone and the coolest-to-hottest range across zones in the latest firing.
+The estimate uses temperature and elapsed time within 180 °F of the measured peak, including the hold and early cooldown.
+This readout is informational. Witness cones verify heatwork at the ware.
+See [Orton's effective heating rate method](https://www.ortonceramic.com/pyrometric-cones-resources).
+
 ### Simulation
 
 In config.py, set **simulate=True**. Start the server and select a profile and click Start. Simulations run at near real time.

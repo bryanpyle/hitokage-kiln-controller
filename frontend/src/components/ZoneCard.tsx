@@ -46,6 +46,19 @@ export default function ZoneCard({ state, tempScale, heatOnSeconds }: ZoneCardPr
 
   const isHeating = state.heat > 0;
   const isIdle = state.state === "IDLE";
+  const heatwork = state.heatwork;
+  let heatworkValue = "—";
+  let heatworkStatus = "";
+  if (heatwork?.estimate) {
+    heatworkValue = `≈ Cone ${heatwork.estimate.cone}`;
+    if (heatwork.phase === "firing") heatworkStatus = "Provisional";
+    if (heatwork.phase === "cooling") heatworkStatus = "Provisional · cooling";
+    if (heatwork.phase === "complete") heatworkStatus = "Last firing";
+  } else if (heatwork) {
+    if (heatwork.outside_chart) heatworkValue = "Outside cone chart";
+    else if (heatwork.phase === "complete") heatworkValue = "Unavailable";
+    else heatworkValue = "Collecting data";
+  }
 
   async function toggleRelay(on: boolean) {
     setRelayError("");
@@ -128,6 +141,19 @@ export default function ZoneCard({ state, tempScale, heatOnSeconds }: ZoneCardPr
               {state.heat_rate.toFixed(0)} °/h
             </Typography>
           </Box>
+          <Tooltip describeChild title="Estimated from the zone’s thermocouple readings and Orton’s self-supporting cone chart.">
+            <Box tabIndex={0}>
+              <Typography variant="caption" color="text.secondary" display="block">
+                Estimated Heatwork
+              </Typography>
+              <Typography variant="body2">{heatworkValue}</Typography>
+              {heatworkStatus && (
+                <Typography variant="caption" color="text.secondary" display="block">
+                  {heatworkStatus}
+                </Typography>
+              )}
+            </Box>
+          </Tooltip>
           {state.state !== "IDLE" && (
             <Tooltip title="Total time the heating element has been ON this firing">
               <Box>

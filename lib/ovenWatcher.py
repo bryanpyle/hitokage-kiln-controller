@@ -1,5 +1,6 @@
 import threading,logging,json,time,datetime
-from oven import Oven
+import config
+from lib.heatwork import HeatworkMonitor
 log = logging.getLogger(__name__)
 
 class OvenWatcher(threading.Thread):
@@ -12,6 +13,12 @@ class OvenWatcher(threading.Thread):
         threading.Thread.__init__(self)
         self.daemon = True
         self.oven = oven
+        self.heatwork = HeatworkMonitor(
+            config.temp_scale,
+            oven.time_step,
+            speedup=getattr(oven, "speedup_factor", 1),
+            track_cooldown=not config.simulate,
+        )
         self.start()
 
 # FIXME - need to save runs of schedules in near-real-time
@@ -24,7 +31,20 @@ class OvenWatcher(threading.Thread):
 
     def run(self):
         while True:
+            profile = self.oven.profile
             oven_state = self.oven.get_state()
+            active = oven_state["state"] in ("RUNNING", "PAUSED")
+            # Skip a sample if a firing started or ended while the state was read.
+            if profile is self.oven.profile and active == (profile is not None):
+                try:
+                    oven_state["heatwork"] = self.heatwork.observe(
+                        time.monotonic(),
+                        oven_state["temperature"],
+                        profile,
+                        manual_heat=not active and oven_state["heat"] > 0,
+                    )
+                except Exception:
+                    log.exception("Could not estimate heatwork for %s", oven_state["zone_name"])
            
             # record state for any new clients that join
             if oven_state.get("state") == "RUNNING":
