@@ -1,74 +1,49 @@
 Scheduling a Kiln Run
 =====================
 
-Our lives are busy. Sometimes you'll want your kiln to start at a scheduled time. This is really easy to do with the **at** command. Scheduled events persist if the raspberry pi reboots.
+Our lives are busy. Sometimes you'll want your kiln to start at a scheduled time.
 
-## Install the scheduler
+## From the web UI
 
-This installs and starts the **at** scheduler.
+1. On the dashboard, pick a **Firing Profile** (and optionally a **Start at (min)** offset to skip the beginning of the profile).
+2. Click **Schedule**, choose the date and time, and confirm.
 
-    sudo apt-get update
-    sudo apt-get install at
+The time you pick is in your browser's local time zone; it is converted to an absolute
+time before being sent, so it doesn't matter what time zone the Raspberry Pi or Docker
+container is set to. The dialog also shows the estimated finish time.
 
-### Verify Time Settings
+While a firing is scheduled, a banner on the dashboard shows the profile, start time and a
+countdown, with a **Cancel** button. Only one firing can be scheduled at a time, and it
+starts on all zones, just like **Run**.
 
-Verify the date and time and time zone are right on your system:
+### Safety behaviour
+
+* **The schedule survives a reboot.** It's saved as `scheduled-firing.json` in `KILN_STATE_DIR`
+  (next to the automatic-restart state files).
+* **A schedule missed while the controller was down is not started late.** If the controller
+  was down at the start time and comes back more than `scheduled_start_late_window` minutes
+  (default 15, in `config.py`) after it, the firing is not started. The banner shows it as missed.
+* **The firing is skipped if the kiln is busy.** If the kiln is already running or paused at
+  the start time, the scheduled firing is skipped and the banner says so.
+
+Make sure the Raspberry Pi's clock is correct (it normally syncs via NTP):
 
     date
 
-If yours looks right, proceed to **Examples**. If not, you need to execute commands to set it. On a raspberry-pi, this is easiest by running...
+## From the API
 
-    sudo raspi-config
+Schedule a firing. `start_at` is a Unix timestamp or an ISO-8601 time **with** a UTC offset:
 
-Localisation Options -> Timezone -> Pick one -> Ok
+    curl -d '{"profile":"cone-05-long-bisque", "start_at":"2026-12-04T05:00:00-08:00"}' -H "Content-Type: application/json" -X POST http://0.0.0.0:8081/api/schedule
 
+Skip the first two hours (120 minutes) of the profile:
 
-## Examples
+    curl -d '{"profile":"cone-05-long-bisque", "start_at":"2026-12-04T05:00:00-08:00", "startat":120}' -H "Content-Type: application/json" -X POST http://0.0.0.0:8081/api/schedule
 
-Start a biscuit firing at 5am Friday morning:
+Show the current schedule (`{"schedule": null}` when there is none):
 
-    at 5:00am friday <<END
-    curl -d '{"cmd":"run", "profile":"cone-05-long-bisque"}' -H "Content-Type: application/json" -X POST http://0.0.0.0:8081/api
-    END
+    curl http://0.0.0.0:8081/api/schedule
 
-Start a glaze firing in 15 minutes and start a kiln watcher. This is really useful because the kiln watcher should page you in slack if something is wrong with the firing:
+Cancel a pending schedule (or dismiss a missed/skipped one):
 
-    at now +15 minutes <<END
-    curl -d '{"cmd":"run", "profile":"cone-6-long-glaze"}' -H "Content-Type: application/json" -X POST http://0.0.0.0:8081/api
-    source ~/kiln-controller/venv/bin/activate; ~/kiln-controller/watcher.jbruce.py
-    END
-
-Start a biscuit fire at 1a tomorrow, but skip the first two hours [120 minutes] of candling because I know my wares are dry. Start a kiln watcher 15 minutes later to give the kiln time to reach temperature so the watcher does not page me. 
-
-    at 1am tomorrow <<END
-    curl -d '{"cmd":"run", "profile":"cone-05-long-bisque","startat":120}' -H "Content-Type: application/json" -X POST http://0.0.0.0:8081/api
-    END
-    at 1:15am tomorrow <<END
-    source ~/kiln-controller/venv/bin/activate; ~/kiln-controller/watcher.jbruce.py
-    END
-
-Stop any running firing at 3pm tomorrow:
-
-    at 3pm tomorrow <<END
-    curl -d '{"cmd":"stop"}' -H "Content-Type: application/json" -X POST http://0.0.0.0:8081/api
-    END
-
-Start a 15 hour long glaze firing in 5 minutes and schedule for graphs from [kiln-stats](https://github.com/jbruce12000/kiln-stats) to be created on the raspberry-pi afterward and make the graphs available via a web server running on port 8000. You can do all kinds of interesting things with this. You could create a single job for the webserver and a job per hour to update the graphs. This way you can see detailed graphs of PID params and how the system is responding to them.
-
-    at now + 5 minutes <<END
-    curl -d '{"cmd":"run", "profile":"cone-6-long-glaze"}' -H "Content-Type: application/json" -X POST http://0.0.0.0:8081/api
-    END 
-
-    at now + 16 hours <<END
-    source ~/kiln-stats/venv/bin/activate; cd ~/kiln-stats/scripts/; cat /var/log/daemon.log |~/kiln-stats/scripts/log-splitter.pl |grep ^1>~/kiln-stats/input/daemon.log; ~/kiln-stats/scripts/go; cd ~/kiln-stats/output; python3 -m http.server
-    END
-
-List scheduled jobs...
-
-    atq
-
-Remove scheduled jobs...
- 
-    atrm jobid
-
-where jobid is an integer that came from the atq output
+    curl -X DELETE http://0.0.0.0:8081/api/schedule

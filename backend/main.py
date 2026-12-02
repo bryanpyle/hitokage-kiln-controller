@@ -12,6 +12,7 @@ import os
 import queue
 import sys
 from contextlib import asynccontextmanager
+from datetime import datetime
 from typing import Optional
 
 import uvicorn
@@ -34,13 +35,17 @@ log.info("Starting Hitokage Kiln Controller (FastAPI)")
 
 from oven import Profile, RealOven, SimulatedOven  # noqa: E402
 from ovenWatcher import OvenWatcher  # noqa: E402
+from scheduler import FiringScheduler  # noqa: E402
 
 # ── zone helpers (kept identical to kiln-controller.py) ─────────────────────
 
 
+def _state_dir() -> str:
+    return os.environ.get("KILN_STATE_DIR", "").strip() or _repo_root
+
+
 def _default_zone_state_file(zone_id: int) -> str:
-    state_dir = os.environ.get("KILN_STATE_DIR", "").strip() or _repo_root
-    return os.path.abspath(os.path.join(state_dir, f"state-zone{zone_id}.json"))
+    return os.path.abspath(os.path.join(_state_dir(), f"state-zone{zone_id}.json"))
 
 
 def get_zone_configs():
@@ -99,6 +104,7 @@ ZONE_CONFIGS = get_zone_configs()
 # ── oven / watcher instances ─────────────────────────────────────────────────
 ovens: dict = {}
 watchers: dict = {}
+scheduler: Optional[FiringScheduler] = None
 
 
 def _setup_ovens():
@@ -169,10 +175,46 @@ class QueuedObserver:
 # ── FastAPI lifespan ─────────────────────────────────────────────────────────
 
 
+def _start_firing_all_zones(profile_name: str, startat: int = 0):
+    """Start `profile_name` on every zone. If any zone fails to start, the
+    zones that did start are aborted so the kiln is never partially firing."""
+    profile_obj = _find_profile(profile_name)
+    if profile_obj is None:
+        raise ValueError(f"Profile '{profile_name}' not found")
+    started = []
+    try:
+        for zone_id, oven in ovens.items():
+            profile = Profile(json.dumps(profile_obj))
+            oven.run_profile(profile, startat=startat, allow_seek=startat == 0)
+            started.append(oven)
+            watchers[zone_id].record(profile)
+    except Exception:
+        for oven in started:
+            oven.abort_run()
+        raise
+
+
+def _kiln_is_idle() -> bool:
+    return all(oven.state == "IDLE" for oven in ovens.values())
+
+
+def _setup_scheduler():
+    global scheduler
+    scheduler = FiringScheduler(
+        state_file=os.path.abspath(os.path.join(_state_dir(), "scheduled-firing.json")),
+        start_firing=_start_firing_all_zones,
+        kiln_is_idle=_kiln_is_idle,
+        late_window_seconds=getattr(config, "scheduled_start_late_window", 15) * 60,
+    )
+    scheduler.start()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     _setup_ovens()
+    _setup_scheduler()
     yield
+    scheduler.stop()
 
 
 # ── Application ──────────────────────────────────────────────────────────────
@@ -375,6 +417,46 @@ def api_control(body: ControlCommand):
     else:
         raise HTTPException(status_code=400, detail=f"Unknown command: {body.cmd}")
 
+    return {"success": True}
+
+
+# ── REST: scheduled firing ────────────────────────────────────────────────────
+
+
+class ScheduleBody(BaseModel):
+    profile: str
+    # Unix epoch seconds or an ISO-8601 string *with* a UTC offset,
+    # e.g. "2026-12-04T05:00:00-08:00".
+    start_at: datetime
+    startat: int = 0  # minutes into the profile to start at
+
+
+@app.get("/api/schedule")
+def api_get_schedule():
+    return {"schedule": scheduler.get()}
+
+
+@app.post("/api/schedule")
+def api_create_schedule(body: ScheduleBody):
+    if body.start_at.tzinfo is None:
+        raise HTTPException(
+            status_code=400,
+            detail="start_at must include a timezone offset (or be a Unix timestamp)",
+        )
+    if _find_profile(body.profile) is None:
+        raise HTTPException(status_code=404, detail=f"Profile '{body.profile}' not found")
+    if body.startat < 0:
+        raise HTTPException(status_code=400, detail="startat must be >= 0")
+    try:
+        record = scheduler.schedule(body.profile, body.start_at.timestamp(), body.startat)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"schedule": record}
+
+
+@app.delete("/api/schedule")
+def api_cancel_schedule():
+    scheduler.cancel()
     return {"success": True}
 
 

@@ -101,3 +101,16 @@ export interface ChartPoint {
   /** zone actual temperatures: actual_0, actual_1, actual_2, … */
   [key: string]: number | undefined;
 }
+
+/** A delayed-start firing from /api/schedule. Times are Unix epoch seconds. */
+export interface ScheduledFiring {
+  id: string;
+  profile: string;
+  start_at: number;
+  /** Minutes into the profile to start at. */
+  startat: number;
+  created_at: number;
+  status: "pending" | "missed" | "skipped" | "failed";
+  message: string | null;
+  finished_at?: number;
+}

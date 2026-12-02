@@ -256,6 +256,15 @@ automatic_restart_window = 15 # max minutes since power outage
 automatic_restart_state_file = os.path.abspath(os.path.join(os.path.dirname( __file__ ),'state.json'))
 
 ########################################################################
+# scheduled firings - a firing can be scheduled from the web UI to start
+# at a specific date/time. The schedule is saved next to the automatic
+# restart state file (KILN_STATE_DIR) so it survives a reboot. If the
+# controller is offline at the scheduled time and comes back more than
+# scheduled_start_late_window minutes late, the firing is NOT started
+# and the UI shows it as missed.
+scheduled_start_late_window = 15 # max minutes late a scheduled firing may start
+
+########################################################################
 # load kiln profiles from this directory
 # created a repo where anyone can contribute profiles. The objective is
 # to load profiles from this repository by default.

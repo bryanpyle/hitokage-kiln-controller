@@ -1,4 +1,4 @@
-import type { FiringProfile, KilnConfig, OvenState, PidStats } from "../types";
+import type { FiringProfile, KilnConfig, OvenState, PidStats, ScheduledFiring } from "../types";
 
 const BASE = "/api";
 
@@ -66,6 +66,30 @@ export function sendControl(payload: ControlPayload): Promise<{ success: boolean
     method: "POST",
     body: JSON.stringify(payload),
   });
+}
+
+// Scheduled firing --------------------------------------------------------
+
+export function fetchSchedule(): Promise<{ schedule: ScheduledFiring | null }> {
+  return request<{ schedule: ScheduledFiring | null }>("/schedule");
+}
+
+export interface SchedulePayload {
+  profile: string;
+  /** Unix epoch seconds. */
+  start_at: number;
+  startat?: number;
+}
+
+export function createSchedule(payload: SchedulePayload): Promise<{ schedule: ScheduledFiring }> {
+  return request<{ schedule: ScheduledFiring }>("/schedule", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function cancelSchedule(): Promise<{ success: boolean }> {
+  return request<{ success: boolean }>("/schedule", { method: "DELETE" });
 }
 
 // Relay --------------------------------------------------------------------

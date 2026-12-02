@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Divider from "@mui/material/Divider";
@@ -13,8 +14,12 @@ import Typography from "@mui/material/Typography";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import PauseIcon from "@mui/icons-material/Pause";
 import StopIcon from "@mui/icons-material/Stop";
-import { sendControl } from "../api/http";
-import type { FiringProfile, OvenState } from "../types";
+import ScheduleIcon from "@mui/icons-material/Schedule";
+import { cancelSchedule, fetchSchedule, sendControl } from "../api/http";
+import type { FiringProfile, OvenState, ScheduledFiring } from "../types";
+import ScheduleDialog, { formatCountdown, formatWhen } from "./ScheduleDialog";
+
+const SCHEDULE_POLL_MS = 5000;
 
 interface ControlPanelProps {
   /** All zone IDs — the same command is broadcast to every zone. */
@@ -50,6 +55,29 @@ export default function ControlPanel({
   const [startat, setStartat] = useState("0");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [schedule, setSchedule] = useState<ScheduledFiring | null>(null);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [now, setNow] = useState(Date.now());
+
+  const refreshSchedule = useCallback(() => {
+    fetchSchedule()
+      .then((r) => setSchedule(r.schedule))
+      .catch(console.error);
+  }, []);
+
+  // Poll the schedule so every open browser sees it (and sees it clear once
+  // the firing starts); the same tick keeps the countdown fresh.
+  useEffect(() => {
+    refreshSchedule();
+    const t = setInterval(() => {
+      refreshSchedule();
+      setNow(Date.now());
+    }, SCHEDULE_POLL_MS);
+    return () => clearInterval(t);
+  }, [refreshSchedule]);
+
+  const isScheduled = schedule?.status === "pending";
+  const startatMin = parseInt(startat, 10) || 0;
 
   const kilnState = anyZoneState?.state ?? "IDLE";
   const isRunning = kilnState === "RUNNING";
@@ -92,10 +120,23 @@ export default function ControlPanel({
             cmd,
             zone,
             profile: cmd === "run" ? selectedProfile : undefined,
-            startat: cmd === "run" ? parseInt(startat, 10) || 0 : undefined,
+            startat: cmd === "run" ? startatMin : undefined,
           })
         )
       );
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function clearSchedule() {
+    setError("");
+    setBusy(true);
+    try {
+      await cancelSchedule();
+      setSchedule(null);
     } catch (e) {
       setError(String(e));
     } finally {
@@ -147,6 +188,14 @@ export default function ControlPanel({
           </Button>
           <Button
             variant="outlined"
+            startIcon={<ScheduleIcon />}
+            disabled={!isIdle || !selectedProfile || busy || isScheduled}
+            onClick={() => setScheduleOpen(true)}
+          >
+            Schedule
+          </Button>
+          <Button
+            variant="outlined"
             startIcon={<PauseIcon />}
             disabled={!isRunning || busy}
             onClick={() => dispatch("pause")}
@@ -179,6 +228,45 @@ export default function ControlPanel({
           {error}
         </Typography>
       )}
+
+      {/* ── Scheduled firing banner ── */}
+      {schedule && (
+        <Alert
+          severity={isScheduled ? "info" : "warning"}
+          icon={<ScheduleIcon fontSize="inherit" />}
+          sx={{ mt: 1.5 }}
+          action={
+            <Button color="inherit" size="small" disabled={busy} onClick={clearSchedule}>
+              {isScheduled ? "Cancel" : "Dismiss"}
+            </Button>
+          }
+        >
+          {isScheduled ? (
+            <>
+              <strong>{schedule.profile}</strong>
+              {schedule.startat > 0 && ` (from minute ${schedule.startat})`} scheduled for{" "}
+              <strong>{formatWhen(schedule.start_at * 1000)}</strong>
+              {" — "}starts in {formatCountdown(schedule.start_at * 1000 - now)}
+            </>
+          ) : (
+            <>
+              Scheduled firing of <strong>{schedule.profile}</strong> for{" "}
+              {formatWhen(schedule.start_at * 1000)} did not start. {schedule.message}
+            </>
+          )}
+        </Alert>
+      )}
+
+      <ScheduleDialog
+        open={scheduleOpen}
+        profile={profiles.find((p) => p.name === selectedProfile) ?? null}
+        startat={startatMin}
+        onClose={() => setScheduleOpen(false)}
+        onScheduled={(s) => {
+          setSchedule(s);
+          setNow(Date.now());
+        }}
+      />
 
       {/* ── Profile run status (hidden when IDLE) ── */}
       {!isIdle && profileName && (
