@@ -23,7 +23,11 @@ export default function Layout() {
   }, []);
 
   // Map pathname → tab index
-  const tabValue = location.pathname.startsWith("/profiles") ? 1 : 0;
+  const tabValue = location.pathname.startsWith("/profiles")
+    ? 1
+    : location.pathname.startsWith("/history")
+    ? 2
+    : 0;
 
   return (
     <Box display="flex" flexDirection="column" minHeight="100vh">
@@ -37,6 +41,7 @@ export default function Layout() {
           <Tabs value={tabValue} textColor="primary" indicatorColor="primary">
             <Tab label="Dashboard" component={Link} to="/" />
             <Tab label="Profiles" component={Link} to="/profiles" />
+            <Tab label="History" component={Link} to="/history" />
           </Tabs>
 
           <Box flexGrow={1} />

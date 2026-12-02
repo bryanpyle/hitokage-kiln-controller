@@ -160,7 +160,9 @@ deploy-pull:
 	docker compose -f docker-compose.deploy.yml up -d
 
 # Update the Pi checkout, deploy the latest image, clear per-zone state, and
-# copy all local profiles into the persistent profile volume:
+# copy all local profiles into the persistent profile volume.
+# Only state-zone*.json is cleared: firing-history.json and
+# scheduled-firing.json in the same volume are deliberately kept.
 deploy-reset:
 	git pull
 	$(MAKE) deploy-pull

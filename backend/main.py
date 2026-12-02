@@ -35,6 +35,7 @@ log.info("Starting Hitokage Kiln Controller (FastAPI)")
 
 from oven import Profile, RealOven, SimulatedOven  # noqa: E402
 from ovenWatcher import OvenWatcher  # noqa: E402
+from firing_history import FiringHistory  # noqa: E402
 from scheduler import FiringScheduler  # noqa: E402
 
 # ── zone helpers (kept identical to kiln-controller.py) ─────────────────────
@@ -105,6 +106,7 @@ ZONE_CONFIGS = get_zone_configs()
 ovens: dict = {}
 watchers: dict = {}
 scheduler: Optional[FiringScheduler] = None
+history: Optional[FiringHistory] = None
 
 
 def _setup_ovens():
@@ -136,8 +138,16 @@ def _setup_ovens():
                 automatic_restart_state_file=z["automatic_restart_state_file"],
             )
 
+    global history
+    history = FiringHistory(
+        state_file=os.path.abspath(os.path.join(_state_dir(), "firing-history.json")),
+        temp_scale=config.temp_scale,
+        kwh_rate=config.kwh_rate,
+        currency_type=config.currency_type,
+    )
+
     for zone_id, oven in ovens.items():
-        watcher = OvenWatcher(oven)
+        watcher = OvenWatcher(oven, history=history)
         watchers[zone_id] = watcher
         oven.set_ovenwatcher(watcher)
 
@@ -175,7 +185,7 @@ class QueuedObserver:
 # ── FastAPI lifespan ─────────────────────────────────────────────────────────
 
 
-def _start_firing_all_zones(profile_name: str, startat: int = 0):
+def _start_firing_all_zones(profile_name: str, startat: int = 0, trigger: str = "manual"):
     """Start `profile_name` on every zone. If any zone fails to start, the
     zones that did start are aborted so the kiln is never partially firing."""
     profile_obj = _find_profile(profile_name)
@@ -185,12 +195,12 @@ def _start_firing_all_zones(profile_name: str, startat: int = 0):
     try:
         for zone_id, oven in ovens.items():
             profile = Profile(json.dumps(profile_obj))
-            oven.run_profile(profile, startat=startat, allow_seek=startat == 0)
+            oven.run_profile(profile, startat=startat, allow_seek=startat == 0, trigger=trigger)
             started.append(oven)
             watchers[zone_id].record(profile)
     except Exception:
         for oven in started:
-            oven.abort_run()
+            oven.abort_run("stopped", "another zone failed to start")
         raise
 
 
@@ -202,7 +212,7 @@ def _setup_scheduler():
     global scheduler
     scheduler = FiringScheduler(
         state_file=os.path.abspath(os.path.join(_state_dir(), "scheduled-firing.json")),
-        start_firing=_start_firing_all_zones,
+        start_firing=lambda name, startat: _start_firing_all_zones(name, startat, trigger="scheduled"),
         kiln_is_idle=_kiln_is_idle,
         late_window_seconds=getattr(config, "scheduled_start_late_window", 15) * 60,
     )
@@ -418,6 +428,14 @@ def api_control(body: ControlCommand):
         raise HTTPException(status_code=400, detail=f"Unknown command: {body.cmd}")
 
     return {"success": True}
+
+
+# ── REST: firing history ──────────────────────────────────────────────────────
+
+
+@app.get("/api/history")
+def api_history(limit: int = 50):
+    return {"firings": history.list(max(1, min(limit, 500)))}
 
 
 # ── REST: scheduled firing ────────────────────────────────────────────────────

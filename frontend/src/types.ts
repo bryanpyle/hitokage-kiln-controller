@@ -114,3 +114,37 @@ export interface ScheduledFiring {
   message: string | null;
   finished_at?: number;
 }
+
+/** One zone's part of a recorded firing (from /api/history). */
+export interface FiringZoneRun {
+  zone: number;
+  name: string;
+  status: "running" | "completed" | "stopped" | "emergency" | "interrupted";
+  detail: string | null;
+  started_at: number;
+  ended_at: number | null;
+  start_minute: number;
+  /** Seconds into the profile reached. */
+  runtime: number;
+  peak_temp: number | null;
+  catch_up_seconds: number;
+  wh: number;
+  heatwork: { cone: string | null; rank: number | null; phase: string | null; outside_chart: boolean } | null;
+  events: { at: number; event: string }[];
+}
+
+/** A recorded firing. Times are Unix epoch seconds. */
+export interface FiringRecord {
+  id: string;
+  profile: string;
+  /** The profile's points as they were when the firing ran. */
+  profile_data: ProfilePoint[];
+  temp_scale: "c" | "f";
+  kwh_rate: number;
+  currency_type: string;
+  trigger: "manual" | "scheduled" | "restart";
+  started_at: number;
+  ended_at: number | null;
+  status: FiringZoneRun["status"];
+  zones: FiringZoneRun[];
+}

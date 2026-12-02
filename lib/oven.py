@@ -429,6 +429,8 @@ class Oven(threading.Thread, ABC):
             if automatic_restart_state_file is None
             else automatic_restart_state_file
         )
+        # How the most recent run ended; read by OvenWatcher for firing history.
+        self.last_run_end = None
 
         self.reset()
 
@@ -446,6 +448,7 @@ class Oven(threading.Thread, ABC):
         self.heat_rate_temps = []
         self.pid = PID(ki=self.pid_ki, kd=self.pid_kd, kp=self.pid_kp)
         self.catching_up = False
+        self.trigger = None
 
     @staticmethod
     def get_start_from_temperature(profile, temp):
@@ -475,7 +478,8 @@ class Oven(threading.Thread, ABC):
         if time2 > time1:
             self.heat_rate = ((temp2 - temp1) / (time2 - time1))*3600
 
-    def run_profile(self, profile, startat=0, allow_seek=True):
+    def run_profile(self, profile, startat=0, allow_seek=True, trigger="manual"):
+        """trigger: "manual", "scheduled" or "restart" - recorded in firing history."""
         log.debug('run_profile run on thread' + threading.current_thread().name)
         runtime = startat * 60
         if allow_seek:
@@ -492,12 +496,21 @@ class Oven(threading.Thread, ABC):
         self.start_time = datetime.datetime.now() - datetime.timedelta(seconds=runtime)
         self.profile = profile
         self.totaltime = profile.get_duration()
+        self.trigger = trigger
         self.state = "RUNNING"
         log.info("zone %d: Running schedule %s starting at %d minutes" % (
             self.zone_id + 1, profile.name, startat))
         log.info("zone %d: Starting" % (self.zone_id + 1))
 
-    def abort_run(self):
+    def abort_run(self, reason="stopped", detail=None):
+        """reason: "stopped", "completed" or "emergency" - recorded in firing history."""
+        self.last_run_end = {
+            "profile": self.profile,
+            "reason": reason,
+            "detail": detail,
+            "runtime": self.runtime,
+            "wh": self.wh,
+        }
         self.reset()
         self.save_automatic_restart_state()
 
@@ -540,18 +553,18 @@ class Oven(threading.Thread, ABC):
             config.emergency_shutoff_temp):
             log.info("zone %d: emergency!!! temperature too high" % (self.zone_id + 1))
             if config.ignore_temp_too_high == False:
-                self.abort_run()
+                self.abort_run("emergency", "temperature reached emergency shutoff (%s)" % config.emergency_shutoff_temp)
         
         if self.board.temp_sensor.status.over_error_limit():
             log.info("zone %d: emergency!!! too many errors in a short period" % (self.zone_id + 1))
             if config.ignore_tc_too_many_errors == False:
-                self.abort_run()
+                self.abort_run("emergency", "too many thermocouple errors")
 
     def reset_if_schedule_ended(self):
         if self.runtime >= self.totaltime:
             log.info("zone %d: schedule ended, shutting down" % (self.zone_id + 1))
             log.info("total cost = %s%.2f" % (config.currency_type,self.cost))
-            self.abort_run()
+            self.abort_run("completed")
 
     def update_cost(self):
         if self.heat:
@@ -653,7 +666,7 @@ class Oven(threading.Thread, ABC):
         with open(profile_path) as infile:
             profile_json = json.dumps(json.load(infile))
         profile = Profile(profile_json)
-        self.run_profile(profile, startat=startat, allow_seek=False)  # We don't want a seek on an auto restart.
+        self.run_profile(profile, startat=startat, allow_seek=False, trigger="restart")  # We don't want a seek on an auto restart.
         self.cost = d["cost"]
         self.wh = d.get("wh", 0.0)
         time.sleep(1)

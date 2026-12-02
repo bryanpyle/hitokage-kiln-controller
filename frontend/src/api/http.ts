@@ -1,4 +1,4 @@
-import type { FiringProfile, KilnConfig, OvenState, PidStats, ScheduledFiring } from "../types";
+import type { FiringProfile, FiringRecord, KilnConfig, OvenState, PidStats, ScheduledFiring } from "../types";
 
 const BASE = "/api";
 
@@ -66,6 +66,12 @@ export function sendControl(payload: ControlPayload): Promise<{ success: boolean
     method: "POST",
     body: JSON.stringify(payload),
   });
+}
+
+// Firing history ----------------------------------------------------------
+
+export function fetchHistory(limit = 50): Promise<{ firings: FiringRecord[] }> {
+  return request<{ firings: FiringRecord[] }>(`/history?limit=${limit}`);
 }
 
 // Scheduled firing --------------------------------------------------------

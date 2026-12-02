@@ -42,3 +42,15 @@ resume a paused run
 resume a paused run (specific zone)
 
     curl -d '{"cmd":"resume", "zone": 1}' -H "Content-Type: application/json" -X POST http://0.0.0.0:8081/api
+
+firing history: the most recent firings, newest first (default 50, max 500).
+Each record has the profile points as fired, start/end times, the result
+(completed / stopped / emergency / interrupted) and, per zone, the peak
+temperature, time spent catching up, energy used and heatwork cone estimate
+
+    curl 'http://0.0.0.0:8081/api/history?limit=5'
+
+The same data is stored in `firing-history.json` in `KILN_STATE_DIR`
+(`/app/state-data` in Docker):
+
+    docker exec hitokage-kiln cat /app/state-data/firing-history.json
