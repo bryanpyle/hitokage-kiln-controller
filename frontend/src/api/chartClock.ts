@@ -70,7 +70,13 @@ export function firingClock(anchors: TimeAnchor[], active: boolean): ChartClock 
   return {
     at(minute) {
       const r = minute * 60;
-      if (r < first.runtime) return null; // before this firing started (skipped or seeked past)
+      if (r < first.runtime) {
+        // The first reading lands a tick or two after a fresh start; extend back to
+        // the start. A firing started later in the profile never passed earlier points.
+        return first.runtime <= 120
+          ? { epoch: first.timestamp - (first.runtime - r), projected: false }
+          : null;
+      }
       if (r > last.runtime) {
         return active ? { epoch: last.timestamp + (r - last.runtime), projected: true } : null;
       }

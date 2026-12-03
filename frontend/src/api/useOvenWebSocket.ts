@@ -45,6 +45,12 @@ function computeHeatOnFromLog(log: OvenState[]): number {
   return total;
 }
 
+/** A complete zone entry. Zone IDs usually arrive after the first render (config
+ * loads async), so entries are created lazily and must always start from this. */
+function emptyZone(): ZoneWsData {
+  return { state: null, liveLog: [], activeProfile: null, connected: false, heatOnSeconds: 0, anchors: [] };
+}
+
 interface HeatTracker {
   accumulated: number;
   prevHeat: number;
@@ -162,7 +168,7 @@ export function useAllZonesWebSocket(
   const [zoneData, setZoneData] = useState<Record<number, ZoneWsData>>(() => {
     const init: Record<number, ZoneWsData> = {};
     for (const id of zoneIds) {
-      init[id] = { state: null, liveLog: [], activeProfile: null, connected: false, heatOnSeconds: 0, anchors: [] };
+      init[id] = emptyZone();
     }
     return init;
   });
@@ -186,14 +192,14 @@ export function useAllZonesWebSocket(
       if (t) clearTimeout(t);
       setZoneData((prev) => ({
         ...prev,
-        [zoneId]: { ...prev[zoneId], connected: true },
+        [zoneId]: { ...emptyZone(), ...prev[zoneId], connected: true },
       }));
     };
 
     ws.onclose = () => {
       setZoneData((prev) => ({
         ...prev,
-        [zoneId]: { ...prev[zoneId], connected: false },
+        [zoneId]: { ...emptyZone(), ...prev[zoneId], connected: false },
       }));
       timerMap.current.set(zoneId, setTimeout(() => connect(zoneId), 3000));
     };
@@ -218,8 +224,9 @@ export function useAllZonesWebSocket(
           setZoneData((prev) => ({
             ...prev,
             [zoneId]: {
+              ...emptyZone(),
               ...prev[zoneId],
-              activeProfile: b.profile ? (b.profile as FiringProfile) : prev[zoneId].activeProfile,
+              activeProfile: b.profile ? (b.profile as FiringProfile) : prev[zoneId]?.activeProfile ?? null,
               liveLog: log,
               heatOnSeconds: seeded,
               anchors: anchorsFromLog(log),
@@ -248,7 +255,9 @@ export function useAllZonesWebSocket(
         });
 
         setZoneData((prev) => {
-          const prevZone = prev[zoneId] ?? { state: null, liveLog: [], activeProfile: null, connected: true, heatOnSeconds: 0, anchors: [] };
+          const prevZone: ZoneWsData = prev[zoneId]
+            ? { ...emptyZone(), ...prev[zoneId] }
+            : { ...emptyZone(), connected: true };
           const next = [...prevZone.liveLog, s];
           return {
             ...prev,

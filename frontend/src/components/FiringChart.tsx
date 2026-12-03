@@ -82,10 +82,8 @@ export default function FiringChart({
     const t = clock?.at(minute) ?? null;
     let label = "";
     if (t) {
-      // Name the day where it changes, or on the first time shown if it isn't today.
-      const prev = clock?.at(minute - stepHours * 60) ?? null;
-      const withDay = prev ? !sameDay(prev.epoch, t.epoch) : !sameDay(t.epoch, todayEpoch);
-      label = `${t.projected ? "~" : ""}${formatClock(t.epoch, withDay)}`;
+      // Times on other days carry the weekday (robust to recharts hiding crowded ticks).
+      label = `${t.projected ? "~" : ""}${formatClock(t.epoch, !sameDay(t.epoch, todayEpoch))}`;
     }
     return (
       <g transform={`translate(${x},${y})`}>
