@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { BacklogMessage, ChartPoint, FiringProfile, OvenState } from "../types";
+import { anchorsFromLog, appendAnchor, type TimeAnchor } from "./chartClock";
 
 const MAX_LOG_POINTS = 600; // roughly 20 min at 2-second ticks
 
@@ -29,6 +30,8 @@ export interface ZoneWsData {
   connected: boolean;
   /** Cumulative seconds the heating element was ON during the current/last run. */
   heatOnSeconds: number;
+  /** (runtime, wall-clock) points of the current/last firing, for chart clock times. */
+  anchors: TimeAnchor[];
 }
 
 /** Compute cumulative heat-on seconds from a log of ordered OvenState entries. */
@@ -105,7 +108,7 @@ export function useOvenWebSocket(zone: number): UseOvenWsReturn {
     };
   }, [connect]);
 
-  return { state, liveLog, activeProfile, connected, heatOnSeconds: 0 };
+  return { state, liveLog, activeProfile, connected, heatOnSeconds: 0, anchors: [] };
 }
 
 // ── Multi-zone chart helpers ─────────────────────────────────────────────────
@@ -159,7 +162,7 @@ export function useAllZonesWebSocket(
   const [zoneData, setZoneData] = useState<Record<number, ZoneWsData>>(() => {
     const init: Record<number, ZoneWsData> = {};
     for (const id of zoneIds) {
-      init[id] = { state: null, liveLog: [], activeProfile: null, connected: false, heatOnSeconds: 0 };
+      init[id] = { state: null, liveLog: [], activeProfile: null, connected: false, heatOnSeconds: 0, anchors: [] };
     }
     return init;
   });
@@ -219,6 +222,7 @@ export function useAllZonesWebSocket(
               activeProfile: b.profile ? (b.profile as FiringProfile) : prev[zoneId].activeProfile,
               liveLog: log,
               heatOnSeconds: seeded,
+              anchors: anchorsFromLog(log),
             },
           }));
           return;
@@ -244,7 +248,7 @@ export function useAllZonesWebSocket(
         });
 
         setZoneData((prev) => {
-          const prevZone = prev[zoneId] ?? { state: null, liveLog: [], activeProfile: null, connected: true, heatOnSeconds: 0 };
+          const prevZone = prev[zoneId] ?? { state: null, liveLog: [], activeProfile: null, connected: true, heatOnSeconds: 0, anchors: [] };
           const next = [...prevZone.liveLog, s];
           return {
             ...prev,
@@ -253,6 +257,7 @@ export function useAllZonesWebSocket(
               state: s,
               liveLog: next.length > MAX_LOG_POINTS ? next.slice(next.length - MAX_LOG_POINTS) : next,
               heatOnSeconds: newAccumulated,
+              anchors: appendAnchor(prevZone.anchors, prevZone.state, s),
             },
           };
         });

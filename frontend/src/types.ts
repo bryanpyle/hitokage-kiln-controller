@@ -59,6 +59,8 @@ export interface OvenState {
   pidstats: PidStats;
   catching_up: boolean;
   heatwork?: ZoneHeatwork | null;
+  /** Controller wall-clock time of this snapshot (Unix epoch seconds). */
+  timestamp?: number;
 }
 
 /**

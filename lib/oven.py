@@ -611,6 +611,7 @@ class Oven(threading.Thread, ABC):
             'profile': self.profile.name if self.profile else None,
             'pidstats': self.pid.pidstats,
             'catching_up': self.catching_up,
+            'timestamp': time.time(),  # wall clock, so the UI can map runtime to local time
         }
         return state
 

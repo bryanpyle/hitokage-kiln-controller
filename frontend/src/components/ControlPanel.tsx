@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
@@ -15,11 +15,9 @@ import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import PauseIcon from "@mui/icons-material/Pause";
 import StopIcon from "@mui/icons-material/Stop";
 import ScheduleIcon from "@mui/icons-material/Schedule";
-import { cancelSchedule, fetchSchedule, sendControl } from "../api/http";
+import { cancelSchedule, sendControl } from "../api/http";
 import type { FiringProfile, OvenState, ScheduledFiring } from "../types";
 import ScheduleDialog, { formatCountdown, formatWhen } from "./ScheduleDialog";
-
-const SCHEDULE_POLL_MS = 5000;
 
 interface ControlPanelProps {
   /** All zone IDs — the same command is broadcast to every zone. */
@@ -33,6 +31,9 @@ interface ControlPanelProps {
   selectedProfile: string;
   /** Callback to update selected profile in parent. */
   onProfileChange: (name: string) => void;
+  /** Current scheduled firing (polled by the parent). */
+  schedule: ScheduledFiring | null;
+  onScheduleChange: (schedule: ScheduledFiring | null) => void;
 }
 
 function formatRuntime(seconds: number): string {
@@ -51,30 +52,15 @@ export default function ControlPanel({
   profiles,
   selectedProfile,
   onProfileChange,
+  schedule,
+  onScheduleChange,
 }: ControlPanelProps) {
   const [startat, setStartat] = useState("0");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [schedule, setSchedule] = useState<ScheduledFiring | null>(null);
   const [scheduleOpen, setScheduleOpen] = useState(false);
-  const [now, setNow] = useState(Date.now());
-
-  const refreshSchedule = useCallback(() => {
-    fetchSchedule()
-      .then((r) => setSchedule(r.schedule))
-      .catch(console.error);
-  }, []);
-
-  // Poll the schedule so every open browser sees it (and sees it clear once
-  // the firing starts); the same tick keeps the countdown fresh.
-  useEffect(() => {
-    refreshSchedule();
-    const t = setInterval(() => {
-      refreshSchedule();
-      setNow(Date.now());
-    }, SCHEDULE_POLL_MS);
-    return () => clearInterval(t);
-  }, [refreshSchedule]);
+  // The parent re-renders on every poll / WebSocket tick, keeping this fresh.
+  const now = Date.now();
 
   const isScheduled = schedule?.status === "pending";
   const startatMin = parseInt(startat, 10) || 0;
@@ -136,7 +122,7 @@ export default function ControlPanel({
     setBusy(true);
     try {
       await cancelSchedule();
-      setSchedule(null);
+      onScheduleChange(null);
     } catch (e) {
       setError(String(e));
     } finally {
@@ -262,10 +248,7 @@ export default function ControlPanel({
         profile={profiles.find((p) => p.name === selectedProfile) ?? null}
         startat={startatMin}
         onClose={() => setScheduleOpen(false)}
-        onScheduled={(s) => {
-          setSchedule(s);
-          setNow(Date.now());
-        }}
+        onScheduled={onScheduleChange}
       />
 
       {/* ── Profile run status (hidden when IDLE) ── */}

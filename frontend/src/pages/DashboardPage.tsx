@@ -8,22 +8,38 @@ import FiringChart from "../components/FiringChart";
 import HeatworkSummary from "../components/HeatworkSummary";
 import PidStatsTable from "../components/PidStatsTable";
 import ZoneCard from "../components/ZoneCard";
-import { fetchConfig, fetchProfiles } from "../api/http";
+import { fetchConfig, fetchProfiles, fetchSchedule } from "../api/http";
+import { firingClock, formatClock, scheduledClock, type ChartClock } from "../api/chartClock";
 import {
   useAllZonesWebSocket,
   buildMultiZoneChartData,
   profileToSchedulePoints,
 } from "../api/useOvenWebSocket";
-import type { FiringProfile, KilnConfig, OvenState } from "../types";
+import type { ChartPoint, FiringProfile, KilnConfig, OvenState, ScheduledFiring } from "../types";
+
+const SCHEDULE_POLL_MS = 5000;
 
 export default function DashboardPage() {
   const [config, setConfig] = useState<KilnConfig | null>(null);
   const [profiles, setProfiles] = useState<FiringProfile[]>([]);
   const [selectedProfile, setSelectedProfile] = useState("");
+  const [schedule, setSchedule] = useState<ScheduledFiring | null>(null);
 
   useEffect(() => {
     fetchConfig().then(setConfig).catch(console.error);
     fetchProfiles().then(setProfiles).catch(console.error);
+  }, []);
+
+  // Poll the schedule so every open browser sees it (and sees it clear once
+  // the firing starts).
+  useEffect(() => {
+    const load = () =>
+      fetchSchedule()
+        .then((r) => setSchedule(r.schedule))
+        .catch(console.error);
+    load();
+    const t = setInterval(load, SCHEDULE_POLL_MS);
+    return () => clearInterval(t);
   }, []);
 
   // Derive zone IDs from config (empty until loaded)
@@ -59,17 +75,47 @@ export default function DashboardPage() {
   }
 
   // Aggregated chart data across all zones
-  const { chartData, scheduleData: wsScheduleData } = buildMultiZoneChartData(zoneData, zoneIds);
+  const { chartData: liveChartData, scheduleData: wsScheduleData } = buildMultiZoneChartData(zoneData, zoneIds);
 
-  // Show schedule from: WS backlog > running profile fallback > selected (idle preview)
-  const scheduleData = wsScheduleData.length > 0
-    ? wsScheduleData
-    : (() => {
-        const name = runningProfileName ?? selectedProfile;
-        if (!name) return [];
-        const found = profiles.find((p) => p.name === name);
-        return found ? profileToSchedulePoints(found) : [];
-      })();
+  const kilnActive = !!anyZoneState && anyZoneState.state !== "IDLE";
+  const pending = !kilnActive && schedule?.status === "pending" ? schedule : null;
+  const scheduledProfile = pending ? profiles.find((p) => p.name === pending.profile) : undefined;
+
+  let chartData: ChartPoint[] = liveChartData;
+  let scheduleData: ChartPoint[];
+  let clock: ChartClock | null = null;
+  let clockNote: string;
+  if (pending && scheduledProfile) {
+    // Idle with a firing scheduled: preview it with its planned clock times.
+    chartData = [];
+    scheduleData = profileToSchedulePoints(scheduledProfile);
+    clock = scheduledClock(pending.start_at, pending.startat);
+    clockNote = `Scheduled: ${pending.profile}, starting ${formatClock(pending.start_at, true)}. Times assume the kiln keeps pace.`;
+  } else {
+    // Show schedule from: WS backlog > running profile fallback > selected (idle preview)
+    scheduleData = wsScheduleData.length > 0
+      ? wsScheduleData
+      : (() => {
+          const name = runningProfileName ?? selectedProfile;
+          if (!name) return [];
+          const found = profiles.find((p) => p.name === name);
+          return found ? profileToSchedulePoints(found) : [];
+        })();
+    // Clock from the zone the control panel follows (else any zone with a recorded firing).
+    const clockZone = kilnActive
+      ? anyZoneState!.zone
+      : zoneIds.find((id) => (zoneData[id]?.anchors.length ?? 0) > 0);
+    const anchors = clockZone != null ? zoneData[clockZone]?.anchors ?? [] : [];
+    if (anchors.length > 0 && (kilnActive || wsScheduleData.length > 0)) {
+      clock = firingClock(anchors, kilnActive);
+      clockNote = kilnActive
+        ? "Times marked ~ are estimates and move later if the kiln falls behind."
+        : "Times show when the last firing reached each point.";
+    } else {
+      clockNote = "Clock times appear when a firing is running or scheduled.";
+    }
+  }
+  const nowMinute = kilnActive ? anyZoneState!.runtime / 60 : null;
 
   // Per-zone PID stats for the combined table
   const pidZones = config.zones.map((z) => ({
@@ -104,6 +150,8 @@ export default function DashboardPage() {
         profiles={profiles}
         selectedProfile={selectedProfile}
         onProfileChange={setSelectedProfile}
+        schedule={schedule}
+        onScheduleChange={setSchedule}
       />
 
       <HeatworkSummary zones={zoneHeatwork} zoneCount={zoneIds.length} />
@@ -130,6 +178,9 @@ export default function DashboardPage() {
         scheduleData={scheduleData}
         zones={config.zones}
         tempScale={config.temp_scale}
+        clock={clock}
+        clockNote={clockNote}
+        nowMinute={nowMinute}
       />
 
       {/* ── 4. Combined PID stats table ── */}
