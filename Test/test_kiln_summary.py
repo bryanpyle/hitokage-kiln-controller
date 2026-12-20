@@ -110,3 +110,11 @@ def test_starting_up(kiln):
         w.latest_state = None
     s = kiln.summary.build()
     assert (s["state"], s["zones"], s["temperature"]) == ("idle", [], None)
+
+
+def test_no_false_deviation_before_the_first_target(kiln):
+    for w in kiln.watchers.values():
+        w.latest_state.update(target=0, runtime=0)
+    s = kiln.summary.build()
+    assert (s["state"], s["target"], s["max_deviation"]) == ("running", None, None)
+    assert [(z["target"], z["deviation"]) for z in s["zones"]] == [(None, None)] * 2

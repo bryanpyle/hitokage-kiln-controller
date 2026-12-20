@@ -69,7 +69,7 @@ class KilnSummary:
             "zones": zones,
         }
         if lead:
-            summary["target"] = round(lead[1]["target"], 1)
+            summary["target"] = round(lead[1]["target"], 1) if lead[1]["target"] else None
         else:
             self._estimates = {}
         return summary
@@ -80,6 +80,8 @@ class KilnSummary:
 
     def _zone(self, oven, state):
         active = state["state"] != "IDLE"
+        # A firing that just started has a target of 0 until the zone's first cycle.
+        has_target = bool(active and state["target"])
         sensor_ok = state["sensor_age"] <= SENSOR_OK_SECONDS
         end = oven.last_run_end
         problem = None
@@ -93,8 +95,8 @@ class KilnSummary:
             "name": state["zone_name"],
             "state": state["state"].lower(),
             "temperature": round(state["temperature"], 1),
-            "target": round(state["target"], 1) if active else None,
-            "deviation": round(state["temperature"] - state["target"], 1) if active else None,
+            "target": round(state["target"], 1) if has_target else None,
+            "deviation": round(state["temperature"] - state["target"], 1) if has_target else None,
             "heating": state["heat"] > 0,
             "heat_rate": round(state["heat_rate"]),
             "catching_up": bool(active and state["catching_up"]),
