@@ -12,5 +12,8 @@
     [35495, 2100],
     [52295, 1400]
   ],
-  "name": "cone-6-drop-hold-slow-cool"
+  "name": "cone-6-drop-hold-slow-cool",
+  "display_name": "Cone 6 Drop & Hold, Slow Cool",
+  "category": "glaze",
+  "favorite": true
 }

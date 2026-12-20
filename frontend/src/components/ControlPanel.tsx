@@ -11,6 +11,7 @@ import Divider from "@mui/material/Divider";
 import FormControl from "@mui/material/FormControl";
 import InputLabel from "@mui/material/InputLabel";
 import LinearProgress from "@mui/material/LinearProgress";
+import ListSubheader from "@mui/material/ListSubheader";
 import MenuItem from "@mui/material/MenuItem";
 import Paper from "@mui/material/Paper";
 import Select from "@mui/material/Select";
@@ -21,7 +22,16 @@ import PauseIcon from "@mui/icons-material/Pause";
 import StopIcon from "@mui/icons-material/Stop";
 import ScheduleIcon from "@mui/icons-material/Schedule";
 import { cancelSchedule, sendControl } from "../api/http";
+import {
+  formatDuration,
+  groupProfiles,
+  labelForName,
+  maxTemp,
+  profileLabel,
+  profileSeconds,
+} from "../api/profiles";
 import type { FiringProfile, OvenState, ScheduledFiring } from "../types";
+import ProfileTags from "./ProfileTags";
 import ScheduleDialog, { formatCountdown, formatWhen } from "./ScheduleDialog";
 
 interface ControlPanelProps {
@@ -32,6 +42,7 @@ interface ControlPanelProps {
   /** All zone states — used to compute aggregate run cost. */
   allZoneStates: OvenState[];
   profiles: FiringProfile[];
+  tempScale: "c" | "f";
   /** Lifted state: the currently selected profile name. */
   selectedProfile: string;
   /** Callback to update selected profile in parent. */
@@ -55,6 +66,7 @@ export default function ControlPanel({
   anyZoneState,
   allZoneStates,
   profiles,
+  tempScale,
   selectedProfile,
   onProfileChange,
   schedule,
@@ -154,12 +166,38 @@ export default function ControlPanel({
             label="Firing Profile"
             onChange={(e) => onProfileChange(e.target.value)}
             disabled={!isIdle || busy}
+            renderValue={(name) => {
+              const p = profiles.find((x) => x.name === name);
+              if (!p) return name;
+              // Wrap rather than truncate: similar names differ only at the end.
+              return (
+                <Box display="flex" alignItems="center" gap={1} whiteSpace="normal">
+                  <span>{profileLabel(p)}</span>
+                  <ProfileTags profile={p} />
+                </Box>
+              );
+            }}
           >
-            {profiles.map((p) => (
-              <MenuItem key={p.name} value={p.name}>
-                {p.name}
-              </MenuItem>
-            ))}
+            {groupProfiles(profiles).flatMap((group) => [
+              // Select treats every child as an option, so headers must ignore clicks.
+              <ListSubheader key={`group-${group.label}`} disableSticky sx={{ pointerEvents: "none" }}>
+                {group.label}
+              </ListSubheader>,
+              ...group.profiles.map((p) => (
+                <MenuItem key={p.name} value={p.name} sx={{ whiteSpace: "normal" }}>
+                  <Box display="flex" alignItems="center" gap={2} width="100%" minWidth={0}>
+                    <Box flex={1} minWidth={0}>
+                      <Typography>{profileLabel(p)}</Typography>
+                      <Typography variant="caption" color="text.secondary" display="block">
+                        Peak {Math.round(maxTemp(p))}°{tempScale.toUpperCase()} ·{" "}
+                        {formatDuration(profileSeconds(p))}
+                      </Typography>
+                    </Box>
+                    <ProfileTags profile={p} />
+                  </Box>
+                </MenuItem>
+              )),
+            ])}
           </Select>
         </FormControl>
 
@@ -241,14 +279,14 @@ export default function ControlPanel({
         >
           {isScheduled ? (
             <>
-              <strong>{schedule.profile}</strong>
+              <strong>{labelForName(profiles, schedule.profile)}</strong>
               {schedule.startat > 0 && ` (from minute ${schedule.startat})`} scheduled for{" "}
               <strong>{formatWhen(schedule.start_at * 1000)}</strong>
               {" — "}starts in {formatCountdown(schedule.start_at * 1000 - now)}
             </>
           ) : (
             <>
-              Scheduled firing of <strong>{schedule.profile}</strong> for{" "}
+              Scheduled firing of <strong>{labelForName(profiles, schedule.profile)}</strong> for{" "}
               {formatWhen(schedule.start_at * 1000)} did not start. {schedule.message}
             </>
           )}
@@ -308,7 +346,7 @@ export default function ControlPanel({
             <Box flex={1} minWidth={200}>
               <Box display="flex" justifyContent="space-between" mb={0.5}>
                 <Typography variant="body2" color="text.secondary">
-                  {profileName}
+                  {labelForName(profiles, profileName)}
                   {catchingUp && (
                     <Typography component="span" variant="caption" color="warning.main" sx={{ ml: 1 }}>
                       ⚠ catching up

@@ -9,5 +9,7 @@
         [31110, 1971],
         [32010, 1971]
     ],
-    "name": "ai-cone-04-fast-bisque"
+    "name": "ai-cone-04-fast-bisque",
+    "display_name": "Cone 04 Fast Bisque",
+    "category": "bisque"
 }

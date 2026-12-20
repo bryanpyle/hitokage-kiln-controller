@@ -18,18 +18,10 @@ import DeleteIcon from "@mui/icons-material/Delete";
 import EditIcon from "@mui/icons-material/Edit";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { deleteProfile, fetchConfig, fetchProfiles, saveProfile } from "../api/http";
+import { formatDuration, maxTemp, profileLabel, profileSeconds } from "../api/profiles";
 import ProfileEditor from "../components/ProfileEditor";
+import ProfileTags from "../components/ProfileTags";
 import type { FiringProfile, KilnConfig } from "../types";
-
-function formatDuration(seconds: number): string {
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  return h > 0 ? `${h}h ${m}m` : `${m}m`;
-}
-
-function maxTemp(profile: FiringProfile): number {
-  return Math.max(...profile.data.map(([, t]) => t));
-}
 
 export default function ProfilesPage() {
   const [profiles, setProfiles] = useState<FiringProfile[]>([]);
@@ -68,7 +60,7 @@ export default function ProfilesPage() {
   async function handleSave(profile: FiringProfile) {
     try {
       await saveProfile(profile);
-      setToast(`Saved "${profile.name}"`);
+      setToast(`Saved "${profileLabel(profile)}"`);
       setEditorOpen(false);
       load();
     } catch (e) {
@@ -77,10 +69,10 @@ export default function ProfilesPage() {
   }
 
   async function handleDelete(profile: FiringProfile) {
-    if (!confirm(`Delete "${profile.name}"?`)) return;
+    if (!confirm(`Delete "${profileLabel(profile)}"?`)) return;
     try {
       await deleteProfile(profile.name);
-      setToast(`Deleted "${profile.name}"`);
+      setToast(`Deleted "${profileLabel(profile)}"`);
       load();
     } catch (e) {
       setToast(`Error: ${e}`);
@@ -110,9 +102,6 @@ export default function ProfilesPage() {
           </TableHead>
           <TableBody>
             {profiles.map((p) => {
-              const totalSec = p.data.length
-                ? Math.max(...p.data.map(([s]) => s))
-                : 0;
               const isExpanded = expandedRow === p.name;
 
               return (
@@ -139,9 +128,17 @@ export default function ProfilesPage() {
                       </IconButton>
                     </TableCell>
                     <TableCell>
-                      <Typography fontWeight={600}>{p.name}</Typography>
+                      <Box display="flex" alignItems="center" gap={1}>
+                        <Typography fontWeight={600}>{profileLabel(p)}</Typography>
+                        <ProfileTags profile={p} />
+                      </Box>
+                      {profileLabel(p) !== p.name && (
+                        <Typography variant="caption" color="text.secondary">
+                          {p.name}
+                        </Typography>
+                      )}
                     </TableCell>
-                    <TableCell>{formatDuration(totalSec)}</TableCell>
+                    <TableCell>{formatDuration(profileSeconds(p))}</TableCell>
                     <TableCell>
                       {maxTemp(p).toFixed(0)} {unit}
                     </TableCell>

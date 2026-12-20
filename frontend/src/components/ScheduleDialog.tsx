@@ -8,6 +8,7 @@ import DialogTitle from "@mui/material/DialogTitle";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { createSchedule } from "../api/http";
+import { profileLabel } from "../api/profiles";
 import type { FiringProfile, ScheduledFiring } from "../types";
 
 interface ScheduleDialogProps {
@@ -106,7 +107,7 @@ export default function ScheduleDialog({
       <DialogTitle>Schedule Firing</DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary" gutterBottom>
-          Profile: <strong>{profile?.name ?? "—"}</strong>
+          Profile: <strong>{profile ? profileLabel(profile) : "—"}</strong>
           {startat > 0 && ` (starting at minute ${startat})`}
         </Typography>
 

@@ -8,5 +8,8 @@
         [37545, 1868],
         [38145, 1868]
     ],
-    "name": "ai-cone-05-medium-bisque"
+    "name": "ai-cone-05-medium-bisque",
+    "display_name": "Cone 05 Medium Bisque",
+    "category": "bisque",
+    "favorite": true
 }

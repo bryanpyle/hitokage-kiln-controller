@@ -7,7 +7,12 @@ export type ProfilePoint = [number, number];
 
 /** A firing profile loaded from storage. */
 export interface FiringProfile {
+  /** Unique ID: file name, API, history and schedules. */
   name: string;
+  /** Human-readable name shown in the UI; falls back to `name`. */
+  display_name?: string | null;
+  category?: "bisque" | "glaze" | null;
+  favorite?: boolean;
   type?: string;
   temp_units?: string;
   data: ProfilePoint[];

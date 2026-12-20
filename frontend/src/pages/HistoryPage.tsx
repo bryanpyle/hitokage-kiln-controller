@@ -12,8 +12,9 @@ import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
 import Typography from "@mui/material/Typography";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
-import { fetchHistory } from "../api/http";
-import type { FiringRecord, FiringZoneRun, ProfilePoint } from "../types";
+import { fetchHistory, fetchProfiles } from "../api/http";
+import { labelForName } from "../api/profiles";
+import type { FiringProfile, FiringRecord, FiringZoneRun, ProfilePoint } from "../types";
 
 const POLL_MS = 30_000;
 
@@ -186,9 +187,15 @@ function ZoneDetails({ firing }: { firing: FiringRecord }) {
 
 export default function HistoryPage() {
   const [firings, setFirings] = useState<FiringRecord[] | null>(null);
+  const [profiles, setProfiles] = useState<FiringProfile[]>([]);
   const [error, setError] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now() / 1000);
+
+  // Only for readable names; rows fall back to the profile ID without it.
+  useEffect(() => {
+    fetchProfiles().then(setProfiles).catch(console.error);
+  }, []);
 
   useEffect(() => {
     const load = () =>
@@ -267,7 +274,7 @@ export default function HistoryPage() {
                           </Typography>
                         )}
                       </TableCell>
-                      <TableCell>{f.profile}</TableCell>
+                      <TableCell>{labelForName(profiles, f.profile)}</TableCell>
                       <TableCell>
                         <Chip size="small" label={STATUS[f.status].label} color={STATUS[f.status].color} />
                       </TableCell>

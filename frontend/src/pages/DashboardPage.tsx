@@ -9,6 +9,7 @@ import HeatworkSummary from "../components/HeatworkSummary";
 import PidStatsTable from "../components/PidStatsTable";
 import ZoneCard from "../components/ZoneCard";
 import { fetchConfig, fetchProfiles, fetchSchedule } from "../api/http";
+import { labelForName } from "../api/profiles";
 import { firingClock, formatClock, scheduledClock, type ChartClock } from "../api/chartClock";
 import {
   useAllZonesWebSocket,
@@ -90,7 +91,7 @@ export default function DashboardPage() {
     chartData = [];
     scheduleData = profileToSchedulePoints(scheduledProfile);
     clock = scheduledClock(pending.start_at, pending.startat);
-    clockNote = `Scheduled: ${pending.profile}, starting ${formatClock(pending.start_at, true)}. Times assume the kiln keeps pace.`;
+    clockNote = `Scheduled: ${labelForName(profiles, pending.profile)}, starting ${formatClock(pending.start_at, true)}. Times assume the kiln keeps pace.`;
   } else {
     // Show schedule from: WS backlog > running profile fallback > selected (idle preview)
     scheduleData = wsScheduleData.length > 0
@@ -148,6 +149,7 @@ export default function DashboardPage() {
         anyZoneState={anyZoneState}
         allZoneStates={allZoneStates}
         profiles={profiles}
+        tempScale={config.temp_scale}
         selectedProfile={selectedProfile}
         onProfileChange={setSelectedProfile}
         schedule={schedule}

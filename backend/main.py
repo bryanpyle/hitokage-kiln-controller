@@ -13,7 +13,7 @@ import queue
 import sys
 from contextlib import asynccontextmanager
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
@@ -337,9 +337,12 @@ def api_list_profiles():
 
 
 class ProfileBody(BaseModel):
-    name: str
+    name: str  # unique ID, also the file name
     data: list
     type: str = "profile"
+    display_name: Optional[str] = None
+    category: Optional[Literal["bisque", "glaze"]] = None
+    favorite: bool = False
     temp_units: Optional[str] = None
 
 

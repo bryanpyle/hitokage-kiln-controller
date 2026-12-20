@@ -14,5 +14,7 @@
         [56432, 1900],
         [74432, 1400]
     ],
-    "name": "ai-cone-6-crystalline-glaze"
+    "name": "ai-cone-6-crystalline-glaze",
+    "display_name": "Cone 6 Crystalline Glaze",
+    "category": "glaze"
 }

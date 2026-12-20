@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
+import Checkbox from "@mui/material/Checkbox";
 import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
+import FormControlLabel from "@mui/material/FormControlLabel";
 import IconButton from "@mui/material/IconButton";
+import MenuItem from "@mui/material/MenuItem";
 import Paper from "@mui/material/Paper";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
@@ -17,6 +20,7 @@ import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import AddIcon from "@mui/icons-material/Add";
 import DeleteIcon from "@mui/icons-material/Delete";
+import { CATEGORY_LABELS, profileLabel } from "../api/profiles";
 import type { FiringProfile, ProfilePoint } from "../types";
 
 interface ProfileEditorProps {
@@ -44,12 +48,18 @@ export default function ProfileEditor({
   onClose,
 }: ProfileEditorProps) {
   const [name, setName] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [category, setCategory] = useState<FiringProfile["category"]>(null);
+  const [favorite, setFavorite] = useState(false);
   const [points, setPoints] = useState<ProfilePoint[]>([]);
 
   useEffect(() => {
     if (open) {
       const src = initial ?? BLANK_PROFILE;
       setName(src.name);
+      setDisplayName(src.display_name ?? "");
+      setCategory(src.category ?? null);
+      setFavorite(src.favorite ?? false);
       setPoints(src.data.map((p) => [p[0], p[1]] as ProfilePoint));
     }
   }, [open, initial]);
@@ -86,23 +96,68 @@ export default function ProfileEditor({
 
   function handleSave() {
     const sorted = [...points].sort((a, b) => a[0] - b[0]);
-    onSave({ name: name.trim(), type: "profile", data: sorted });
+    onSave({
+      name: name.trim(),
+      display_name: displayName.trim() || null,
+      category,
+      favorite,
+      type: "profile",
+      data: sorted,
+    });
   }
 
   const valid = name.trim().length > 0 && points.length >= 2;
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
-      <DialogTitle>{initial ? `Edit: ${initial.name}` : "New Profile"}</DialogTitle>
+      <DialogTitle>{initial ? `Edit: ${profileLabel(initial)}` : "New Profile"}</DialogTitle>
       <DialogContent>
         <TextField
           fullWidth
-          label="Profile Name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
+          label="Display name"
+          value={displayName}
+          onChange={(e) => setDisplayName(e.target.value)}
+          helperText="Shown in menus. Leave blank to show the profile ID."
           sx={{ mt: 1, mb: 2 }}
           size="small"
         />
+        <TextField
+          fullWidth
+          required
+          label="Profile ID"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          helperText={
+            initial
+              ? "Changing the ID saves a separate copy."
+              : "Unique ID, e.g. cone-6-slow-glaze."
+          }
+          sx={{ mb: 2 }}
+          size="small"
+        />
+        <Box display="flex" alignItems="center" gap={2} mb={2}>
+          <TextField
+            select
+            label="Firing type"
+            value={category ?? ""}
+            onChange={(e) => setCategory((e.target.value || null) as FiringProfile["category"])}
+            size="small"
+            sx={{ minWidth: 160 }}
+          >
+            <MenuItem value="">Other</MenuItem>
+            {Object.entries(CATEGORY_LABELS).map(([value, label]) => (
+              <MenuItem key={value} value={value}>
+                {label}
+              </MenuItem>
+            ))}
+          </TextField>
+          <FormControlLabel
+            control={
+              <Checkbox checked={favorite} onChange={(e) => setFavorite(e.target.checked)} />
+            }
+            label="Favorite"
+          />
+        </Box>
 
         <Typography variant="body2" color="text.secondary" gutterBottom>
           Time is in seconds from start. Points will be auto-sorted by time.

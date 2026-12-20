@@ -54,3 +54,13 @@ The same data is stored in `firing-history.json` in `KILN_STATE_DIR`
 (`/app/state-data` in Docker):
 
     docker exec hitokage-kiln cat /app/state-data/firing-history.json
+
+## profile names and tags
+
+`name` is a profile's unique ID, and is what every API call takes. Profiles can also have:
+
+* `display_name` - readable name shown in the UI (defaults to `name`)
+* `category` - `"bisque"` or `"glaze"`; leave out for other profiles
+* `favorite` - `true` lists the profile first in the selection menu
+
+These can be set in the profile editor or in the profile's JSON file.
