@@ -38,7 +38,33 @@ that is firing, like the web UI.
 The **Problem** entity turns on when a firing zone has had no thermocouple reading
 for more than 10 seconds, or when a safety check shut a zone off. After a shutoff
 it stays on until that zone fires again or the controller restarts. Drift isn't a
-problem by itself: use **Largest deviation** and **Schedule delay** for that.
+problem by itself: use **Largest deviation** and **Schedule delay** for that. A
+scheduled firing that didn't start is also a problem, until it's dismissed in the
+web UI.
+
+## Alerts
+
+The phone alerts are automations in Home Assistant (**Settings > Automations &
+scenes**, named "Alert: Kiln ..."), not part of this repository. Each can be turned
+off there without affecting the others.
+
+| Automation | When | Kind |
+| --- | --- | --- |
+| Firing Scheduled | a firing is scheduled, or its start time changes | normal |
+| Firing Started | a firing starts, by hand or on schedule | normal |
+| New Segment | the schedule moves to the next segment | normal |
+| Firing Ended | a firing finishes or is stopped | normal; time-sensitive if it was cut off |
+| Zone Off Target | a zone is 15° or more off for 10 minutes while the schedule holds a temperature | time-sensitive |
+| Behind Schedule | the schedule is 30 minutes behind, then 1 hour, then 2 hours | time-sensitive |
+| Problem | a lost thermocouple or an emergency shutoff | critical |
+| Problem | a scheduled firing didn't start | time-sensitive |
+| Offline During Firing | no contact for 2 minutes during a firing | critical |
+
+Critical alerts sound even when the phone is silenced. Zones lag during ramps,
+drops and cooling, so Zone Off Target ignores those.
+
+The alerts need Home Assistant, the broker and the phone's connection. They don't
+replace the controller's own safety shutoffs or checking on the kiln.
 
 ## Removing it
 
