@@ -102,3 +102,14 @@ def test_idle_zone_records_no_emergency(clock, monkeypatch):
     clock["t"] += 1000
     oven.reset_if_emergency()
     assert oven.last_run_end is None
+
+
+def test_emergency_is_not_overwritten(oven, clock):
+    """The run loop checks for the end of the schedule right after an emergency,
+    and Stop is sent to every zone, including ones that are already off."""
+    profile = oven.profile
+    clock["t"] += 61
+    oven.reset_if_emergency()
+    oven.reset_if_schedule_ended()
+    oven.abort_run()
+    assert (oven.last_run_end["reason"], oven.last_run_end["profile"]) == ("emergency", profile)

@@ -516,13 +516,14 @@ class Oven(threading.Thread, ABC):
 
     def abort_run(self, reason="stopped", detail=None):
         """reason: "stopped", "completed" or "emergency" - recorded in firing history."""
-        self.last_run_end = {
-            "profile": self.profile,
-            "reason": reason,
-            "detail": detail,
-            "runtime": self.runtime,
-            "wh": self.wh,
-        }
+        if self.profile is not None:  # keep how the last run ended if none is active
+            self.last_run_end = {
+                "profile": self.profile,
+                "reason": reason,
+                "detail": detail,
+                "runtime": self.runtime,
+                "wh": self.wh,
+            }
         self.reset()
         self.save_automatic_restart_state()
 
@@ -583,6 +584,8 @@ class Oven(threading.Thread, ABC):
                 self.abort_run("emergency", "no thermocouple reading for %d seconds" % no_reading)
 
     def reset_if_schedule_ended(self):
+        if self.state == "IDLE":  # an emergency just ended the run
+            return
         if self.runtime >= self.totaltime:
             log.info("zone %d: schedule ended, shutting down" % (self.zone_id + 1))
             log.info("total cost = %s%.2f" % (config.currency_type,self.cost))
