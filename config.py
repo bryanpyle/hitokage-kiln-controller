@@ -241,6 +241,12 @@ ignore_tc_unknown_error = False
 # process from exiting.
 ignore_tc_too_many_errors = False
 
+# Shut a zone off after this many seconds without a single good thermocouple
+# reading. While there are no readings the last temperature stays frozen, so a
+# zone that still needs heat would be heated blindly. This applies even to the
+# errors ignored above: short dropouts are ignored, a lost thermocouple is not.
+tc_no_reading_shutoff = 60
+
 ########################################################################
 # automatic restarts - if you have a power brown-out and the raspberry pi
 # reboots, this restarts your kiln where it left off in the firing profile.

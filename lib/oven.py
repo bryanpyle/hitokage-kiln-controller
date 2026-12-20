@@ -144,6 +144,7 @@ class TempSensorSimulated(TempSensor):
         TempSensor.__init__(self)
         self.simulated_temperature = config.sim_t_env
     def temperature(self):
+        self.status.got_reading()
         return self.simulated_temperature
 
 class TempSensorReal(TempSensor):
@@ -182,6 +183,7 @@ class TempSensorReal(TempSensor):
             if config.temp_scale.lower() == "f":
                 temp = (temp*9/5)+32
             self.status.good()
+            self.status.got_reading()
             return temp
         except ThermocoupleError as tce:
             if tce.ignore:
@@ -233,6 +235,16 @@ class ThermocoupleTracker(object):
         self.size = config.temperature_average_samples * 2 
         self.status = [True for i in range(self.size)]
         self.limit = 30
+        self.last_reading = time.monotonic()
+
+    def got_reading(self):
+        '''A temperature was actually read. Unlike good(), this is never
+           called for an ignored error.
+        '''
+        self.last_reading = time.monotonic()
+
+    def seconds_since_reading(self):
+        return time.monotonic() - self.last_reading
 
     def good(self):
         '''True is good!'''
@@ -560,6 +572,16 @@ class Oven(threading.Thread, ABC):
             if config.ignore_tc_too_many_errors == False:
                 self.abort_run("emergency", "too many thermocouple errors")
 
+        # Without readings the last temperature stays frozen, so the checks above
+        # and the PID are blind and the elements could stay on. This also covers
+        # errors that are ignored one by one (see ignore_tc_* in config.py).
+        no_reading = self.board.temp_sensor.status.seconds_since_reading()
+        if self.state != "IDLE" and no_reading > getattr(config, "tc_no_reading_shutoff", 60):
+            log.error("zone %d: emergency!!! no thermocouple reading for %d seconds" % (
+                self.zone_id + 1, no_reading))
+            if config.ignore_tc_too_many_errors == False:
+                self.abort_run("emergency", "no thermocouple reading for %d seconds" % no_reading)
+
     def reset_if_schedule_ended(self):
         if self.runtime >= self.totaltime:
             log.info("zone %d: schedule ended, shutting down" % (self.zone_id + 1))
@@ -611,6 +633,7 @@ class Oven(threading.Thread, ABC):
             'profile': self.profile.name if self.profile else None,
             'pidstats': self.pid.pidstats,
             'catching_up': self.catching_up,
+            'sensor_age': round(self.board.temp_sensor.status.seconds_since_reading(), 1),
             'timestamp': time.time(),  # wall clock, so the UI can map runtime to local time
         }
         return state
