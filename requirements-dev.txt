@@ -10,6 +10,7 @@ requests  # HTTP client for watcher/utility scripts
 fastapi>=0.115.0          # Modern async web framework
 uvicorn[standard]>=0.32.0 # ASGI server with uvloop + websockets
 pydantic>=2.9.0           # Data validation (bundled with FastAPI)
+paho-mqtt>=2.1,<3         # Home Assistant integration over MQTT (optional at run time)
 
 # CircuitPython/Blinka stack for imports like board/digitalio/busio on non-RPi dev machines
 adafruit-blinka  # board compatibility layer used by CircuitPython libraries

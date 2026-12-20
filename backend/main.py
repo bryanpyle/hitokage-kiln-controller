@@ -37,6 +37,8 @@ from oven import Profile, RealOven, SimulatedOven  # noqa: E402
 from ovenWatcher import OvenWatcher  # noqa: E402
 from firing_history import FiringHistory  # noqa: E402
 from scheduler import FiringScheduler  # noqa: E402
+from kiln_summary import KilnSummary  # noqa: E402
+from mqtt_publisher import MqttPublisher  # noqa: E402
 
 # ── zone helpers (kept identical to kiln-controller.py) ─────────────────────
 
@@ -107,6 +109,8 @@ ovens: dict = {}
 watchers: dict = {}
 scheduler: Optional[FiringScheduler] = None
 history: Optional[FiringHistory] = None
+summary: Optional[KilnSummary] = None
+mqtt_publisher: Optional[MqttPublisher] = None
 
 
 def _setup_ovens():
@@ -219,11 +223,46 @@ def _setup_scheduler():
     scheduler.start()
 
 
+def _setup_summary():
+    global summary
+    summary = KilnSummary(
+        ovens, watchers, history, scheduler.get, _find_profile, config
+    )
+
+
+def _setup_mqtt():
+    """Optional. Whatever goes wrong here must not stop the controller."""
+    global mqtt_publisher
+    host = getattr(config, "mqtt_host", "")
+    if not host:
+        return
+    try:
+        suffix, label = ("_simulated", " (simulated)") if config.simulate else ("", "")
+        mqtt_publisher = MqttPublisher(
+            summary.build,
+            zone_count=len(ovens),
+            host=host,
+            port=int(config.mqtt_port),
+            username=config.mqtt_username,
+            password=config.mqtt_password,
+            device_id="hitokage_kiln" + suffix,
+            device_name="Hitokage Kiln" + label,
+            url=config.mqtt_kiln_url,
+        )
+        mqtt_publisher.start()
+    except Exception:
+        log.exception("mqtt: could not start; the kiln works without it")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     _setup_ovens()
     _setup_scheduler()
+    _setup_summary()
+    _setup_mqtt()
     yield
+    if mqtt_publisher:
+        mqtt_publisher.stop()
     scheduler.stop()
 
 
@@ -375,6 +414,12 @@ def api_delete_profile(name: str):
 @app.get("/api/state")
 def api_state(zone: int = 0):
     return _get_oven(zone).get_state()
+
+
+@app.get("/api/summary")
+def api_summary():
+    """The whole kiln at a glance; Home Assistant gets the same data over MQTT."""
+    return summary.build()
 
 
 @app.get("/api/stats")

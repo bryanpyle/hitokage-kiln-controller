@@ -1,5 +1,8 @@
 import type { FiringProfile, OvenState, ProfilePoint } from "../types";
 
+// lib/segments.py applies the same rules for Home Assistant: change both, and
+// update Test/segment_cases.json.
+
 /** Standard segment names, offered as suggestions in the profile editor. */
 export const SEGMENT_TERMS = [
   "Warm-up",

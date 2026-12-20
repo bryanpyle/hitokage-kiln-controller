@@ -271,6 +271,18 @@ automatic_restart_state_file = os.path.abspath(os.path.join(os.path.dirname( __f
 scheduled_start_late_window = 15 # max minutes late a scheduled firing may start
 
 ########################################################################
+# Home Assistant - the kiln can show up in Home Assistant by itself through
+# an MQTT broker (for example the Mosquitto app). It only sends; nothing on
+# the broker can control the kiln. Leave mqtt_host empty to turn it off.
+# Set these with environment variables (see the bottom of this file) so the
+# password never ends up in git.
+mqtt_host = ""
+mqtt_port = 1883
+mqtt_username = ""
+mqtt_password = ""
+mqtt_kiln_url = "" # address of this web page, linked from Home Assistant
+
+########################################################################
 # load kiln profiles from this directory
 # created a repo where anyone can contribute profiles. The objective is
 # to load profiles from this repository by default.
@@ -359,6 +371,9 @@ zones = [
 # Supported variables:
 #   KILN_SIMULATE=true|false   override the simulate flag
 #   KILN_PORT=<int>            override listening_port
+#   KILN_MQTT_HOST, KILN_MQTT_PORT, KILN_MQTT_USERNAME, KILN_MQTT_PASSWORD
+#                              Home Assistant MQTT broker and login
+#   KILN_URL                   override mqtt_kiln_url
 ########################################################################
 import os as _env_os
 
@@ -374,6 +389,12 @@ if _port_env:
         listening_port = int(_port_env)
     except ValueError:
         pass
+
+mqtt_host = _env_os.environ.get("KILN_MQTT_HOST", "").strip() or mqtt_host
+mqtt_port = _env_os.environ.get("KILN_MQTT_PORT", "").strip() or mqtt_port
+mqtt_username = _env_os.environ.get("KILN_MQTT_USERNAME", "").strip() or mqtt_username
+mqtt_password = _env_os.environ.get("KILN_MQTT_PASSWORD", "") or mqtt_password
+mqtt_kiln_url = _env_os.environ.get("KILN_URL", "").strip() or mqtt_kiln_url
 
 # KILN_STATE_DIR — directory where automatic-restart state files are written.
 # Set this to a Docker volume mount so state survives container updates.

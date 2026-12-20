@@ -9,6 +9,7 @@ class OvenWatcher(threading.Thread):
         self._hist_profile = None  # profile object of the run being recorded
         self._hist_firing_id = None  # latest firing for this zone (heatwork keeps updating after it ends)
         self._hist_last_tick = None
+        self.latest_state = None  # most recent reading, with heatwork; read by KilnSummary
         self.last_profile = None
         self.last_log = []
         self.started = None
@@ -51,6 +52,7 @@ class OvenWatcher(threading.Thread):
                     log.exception("Could not estimate heatwork for %s", oven_state["zone_name"])
                 self._update_history(profile, active, oven_state)
            
+            self.latest_state = oven_state
             # record state for any new clients that join
             if oven_state.get("state") == "RUNNING":
                 self.last_log.append(oven_state)

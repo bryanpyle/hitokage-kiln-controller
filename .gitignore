@@ -16,6 +16,9 @@ venv/*
 
 state*.json
 
+# Passwords for docker compose
+.env
+
 # Frontend (Vite/React)
 frontend/node_modules/
 frontend/dist/

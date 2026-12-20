@@ -27,6 +27,13 @@ stats for a specific zone
 
     curl -X GET 'http://0.0.0.0:8081/api/stats?zone=1'
 
+summary of the whole kiln: status, current and next segment, progress, estimated
+end, cost, problems, the last and next firing, and every zone. Times are Unix
+seconds; `firing` is `null` while idle. Home Assistant gets the same data, see
+[home_assistant.md](home_assistant.md)
+
+    curl http://0.0.0.0:8081/api/summary
+
 pause a run (maintain current temperature until resume)
 
     curl -d '{"cmd":"pause"}' -H "Content-Type: application/json" -X POST http://0.0.0.0:8081/api

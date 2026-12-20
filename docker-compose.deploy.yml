@@ -36,6 +36,12 @@ services:
     environment:
       - KILN_SIMULATE=false
       - KILN_STATE_DIR=/app/state-data
+      # Home Assistant (optional): set these in the .env file next to this file
+      - KILN_MQTT_HOST=${KILN_MQTT_HOST:-}
+      - KILN_MQTT_PORT=${KILN_MQTT_PORT:-}
+      - KILN_MQTT_USERNAME=${KILN_MQTT_USERNAME:-}
+      - KILN_MQTT_PASSWORD=${KILN_MQTT_PASSWORD:-}
+      - KILN_URL=${KILN_URL:-}
 
     # Raw RPi.GPIO bit-bang SPI needs access to /dev/gpiomem.
     # privileged: true is the most reliable approach across Pi OS versions.
