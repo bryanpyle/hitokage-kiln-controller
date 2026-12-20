@@ -20,6 +20,7 @@ HA_STATUS_TOPIC = "homeassistant/status"
 CHECK_SECONDS = 2  # how often to look for a change worth sending at once
 FIRING_SECONDS = 10  # otherwise send this often while firing...
 IDLE_SECONDS = 60  # ...and while idle
+CURRENCY_CODES = {"$": "USD", "€": "EUR", "£": "GBP"}
 EXPIRE_SECONDS = 180  # Home Assistant shows "unavailable" after this long without news
 
 
@@ -60,8 +61,9 @@ def discovery_payload(summary, device_id, device_name, base_topic, url=None):
             state_class="measurement", suggested_display_precision=0)
 
     def difference(key, name, value):
-        add(key, name, value, unit_of_measurement=degrees, state_class="measurement",
-            suggested_display_precision=0, icon="mdi:thermometer-alert")
+        # Whole degrees, so that -0.1 doesn't show as "-0".
+        add(key, name, f"({value} | round | int) if {value} is not none else none",
+            unit_of_measurement=degrees, state_class="measurement", icon="mdi:thermometer-alert")
 
     def energy(key, name, value):
         add(key, name, value, device_class="energy", unit_of_measurement="kWh",
@@ -91,8 +93,11 @@ def discovery_payload(summary, device_id, device_name, base_topic, url=None):
     add("schedule_delay", "Schedule delay", f"{kiln}.schedule_delay", device_class="duration",
         unit_of_measurement="min", state_class="measurement")
     energy("energy", "Energy", f"{kiln}.energy_kwh")
-    add("cost", "Cost", f"{kiln}.cost", unit_of_measurement=summary["currency_type"],
-        suggested_display_precision=2, icon="mdi:cash")
+    # With a currency code Home Assistant writes "$0.12" instead of "0.12 $".
+    currency = CURRENCY_CODES.get(summary["currency_type"])
+    money = {"device_class": "monetary"} if currency else {}
+    add("cost", "Cost", f"{kiln}.cost", unit_of_measurement=currency or summary["currency_type"],
+        suggested_display_precision=2, icon="mdi:cash", **money)
 
     add("profile", "Profile", text(firing, "profile_name"), icon="mdi:chart-line")
     add("category", "Firing type", text(firing, "category"), icon="mdi:tag")
@@ -123,7 +128,7 @@ def discovery_payload(summary, device_id, device_name, base_topic, url=None):
         temperature(f"{key}_temperature", f"{name} temperature", f"{value}.temperature")
         temperature(f"{key}_target", f"{name} target", f"{value}.target")
         difference(f"{key}_deviation", f"{name} deviation", f"{value}.deviation")
-        flag(f"{key}_heating", f"{name} heating", f"{value}.heating", device_class="heat")
+        flag(f"{key}_heating", f"{name} heating", f"{value}.heating", icon="mdi:fire")
         add(f"{key}_heat_rate", f"{name} heat rate", f"{value}.heat_rate",
             unit_of_measurement=f"{degrees}/h", state_class="measurement", icon="mdi:trending-up")
         add(f"{key}_cone", f"{name} estimated cone", f"{value}.cone", icon="mdi:cone")
