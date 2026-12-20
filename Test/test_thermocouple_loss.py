@@ -1,9 +1,10 @@
 import json
+from unittest.mock import MagicMock
 
 import config
 import pytest
 
-from lib.oven import Max31855_Error, Oven, Profile, TempSensorReal, ThermocoupleTracker, TempTracker
+from lib.oven import Max31855, Max31855_Error, Oven, Profile, TempSensorReal, ThermocoupleTracker, TempTracker
 
 
 class Sensor(TempSensorReal):
@@ -113,3 +114,58 @@ def test_emergency_is_not_overwritten(oven, clock):
     oven.reset_if_schedule_ended()
     oven.abort_run()
     assert (oven.last_run_end["reason"], oven.last_run_end["profile"]) == ("emergency", profile)
+
+
+class RawBoard(Sensor):
+    """The real MAX31855 decoding, fed with raw 32-bit replies."""
+
+    raw = 0x1F400000 | 0x1640  # 500°C, board at 22.25°C
+    raw_temp = Max31855.raw_temp
+
+    def _read_raw(self):
+        return self.raw
+
+
+# 0x0 is a dead board or a data line stuck low, all ones is one stuck high.
+@pytest.mark.parametrize("dead", [0x00000000, 0xFFFFFFFF])
+def test_board_that_stops_responding_shuts_the_zone_off(oven, clock, dead):
+    sensor = oven.board.temp_sensor = RawBoard()
+    sensor.read(20)
+    before = sensor.temperature()
+    assert before == 932
+
+    sensor.raw = dead
+    sensor.read(40)
+    assert sensor.temperature() == before  # never a false 32°F
+    clock["t"] += 59
+    oven.reset_if_emergency()
+    assert oven.state == "RUNNING"
+
+    sensor.read(40)
+    clock["t"] += 2
+    oven.reset_if_emergency()
+    assert oven.state == "IDLE"
+    assert oven.last_run_end["reason"] == "emergency"
+
+
+def test_dead_board_stops_quickly_when_lost_connections_are_not_ignored(oven, monkeypatch):
+    monkeypatch.setattr(config, "ignore_tc_lost_connection", False)
+    sensor = oven.board.temp_sensor = RawBoard()
+    sensor.raw = 0
+    sensor.read(20)
+    oven.reset_if_emergency()
+    assert oven.last_run_end["detail"] == "too many thermocouple errors"
+
+
+def test_freezing_kiln_is_still_a_valid_reading():
+    sensor = RawBoard()
+    sensor.raw = 0x00000010  # kiln at 0°C, board at 0.0625°C
+    assert sensor.get_temperature() == 32
+
+
+def test_data_pin_is_pulled_down(monkeypatch):
+    """So that a loose data wire reads as all zeros instead of floating."""
+    gpio = MagicMock()
+    monkeypatch.setattr("lib.oven.GPIO", gpio)
+    Sensor().spi_setup()
+    gpio.setup.assert_any_call(config.spi_miso, gpio.IN, pull_up_down=gpio.PUD_DOWN)

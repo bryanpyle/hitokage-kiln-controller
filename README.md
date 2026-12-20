@@ -127,7 +127,7 @@ Multi-zone: This fork supports controlling multiple independent zones (e.g. 3 SS
 | sensor_time_wait | 2 seconds | It's the duty cycle for the entire system.  It's set to two seconds by default which means that a decision is made every 2s about whether to turn on relay[s] and for how long. If you use mechanical relays, you may want to increase this. At 2s, my SSR switches 11,000 times in 13 hours. |
 | temp_scale | f | f for farenheit, c for celcius |
 | pid parameters | | Used to tune your kiln. See PID Tuning. |
-| tc_no_reading_shutoff | 60 | Shuts a zone off after this many seconds without a thermocouple reading, even when single errors are ignored. |
+| tc_no_reading_shutoff | 60 | Shuts a zone off after this many seconds without a thermocouple reading, even when single errors are ignored. This includes a MAX31855 board that stops responding (all zeros). |
 | mqtt_host | | Shows the kiln in Home Assistant. See [docs/home_assistant.md](docs/home_assistant.md). |
 | simulate | False | Simulate a kiln. Set to `True` to test the software without hardware. Can be overridden with the `KILN_SIMULATE=true` environment variable. |
  

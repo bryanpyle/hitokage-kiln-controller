@@ -217,7 +217,7 @@ ac_freq_50hz = False
 ########################################################################
 # There are all kinds of emergencies that can happen including:
 # - temperature is too high (emergency_shutoff_temp exceeded)
-# - lost connection to thermocouple
+# - lost connection to thermocouple, or its board stopped responding
 # - unknown error with thermocouple
 # - too many errors in a short period from thermocouple
 # but in some cases, you might want to ignore a specific error, log it,
@@ -244,7 +244,8 @@ ignore_tc_too_many_errors = False
 # Shut a zone off after this many seconds without a single good thermocouple
 # reading. While there are no readings the last temperature stays frozen, so a
 # zone that still needs heat would be heated blindly. This applies even to the
-# errors ignored above: short dropouts are ignored, a lost thermocouple is not.
+# errors ignored above: short dropouts are ignored, a lost thermocouple or a
+# thermocouple board that stopped responding is not.
 tc_no_reading_shutoff = 60
 
 ########################################################################

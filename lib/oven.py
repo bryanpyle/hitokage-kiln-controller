@@ -170,7 +170,9 @@ class TempSensorReal(TempSensor):
         self.clk_pin  = config.spi_sclk
         self.miso_pin = config.spi_miso
         GPIO.setup(self.clk_pin,  GPIO.OUT)
-        GPIO.setup(self.miso_pin, GPIO.IN)
+        # The pull-down makes a disconnected data wire read as all zeros, which
+        # raw_temp() rejects, instead of floating and reading as noise.
+        GPIO.setup(self.miso_pin, GPIO.IN, pull_up_down=GPIO.PUD_DOWN)
         GPIO.output(self.clk_pin, GPIO.LOW)
         log.info("zone %d: Raw GPIO SPI: CLK=GPIO%d  MISO=GPIO%d" % (
             self.zone_id + 1, self.clk_pin, self.miso_pin))
@@ -290,6 +292,12 @@ class Max31855(TempSensorReal):
 
     def raw_temp(self):
         raw = self._read_raw()
+        # A board that has lost power or its data wire sends only zeros. That
+        # has no fault bit and would decode as a valid 0°C, so the zone would
+        # heat at full power. A working board sends its own temperature too, so
+        # all zeros would need the board and the kiln both at exactly 0°C.
+        if raw == 0:
+            raise Max31855_Error("board not responding")
         # Fault bit is bit 16
         if (raw >> 16) & 0x1:
             if raw & 0x1:
@@ -320,6 +328,8 @@ class ThermocoupleError(Exception):
 
     def set_ignore(self):
         if self.message == "not connected" and config.ignore_tc_lost_connection == True:
+            self.ignore = True
+        if self.message == "board not responding" and config.ignore_tc_lost_connection == True:
             self.ignore = True
         if self.message == "short circuit" and config.ignore_tc_short_errors == True:
             self.ignore = True
@@ -358,6 +368,7 @@ class Max31855_Error(ThermocoupleError):
             "thermocouple not connected" : "not connected",
             "short circuit to ground" : "short circuit",
             "short circuit to power" : "short circuit",
+            "board not responding" : "board not responding",
             }
         super().__init__(message)
 
