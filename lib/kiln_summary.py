@@ -48,6 +48,9 @@ class KilnSummary:
         lead = next(((o, s) for o, s in states if s["state"] != "IDLE"), None)
 
         problems = [f"{z['name']}: {z['problem']}" for z in zones if z["problem"]]
+        schedule = self._get_schedule()
+        if schedule and schedule["status"] != "pending":  # missed, skipped or failed, until dismissed
+            problems.append(f"Scheduled firing didn't start: {schedule.get('message') or schedule['status']}")
         deviations = [z["deviation"] for z in zones if z["deviation"] is not None]
         wh = sum(s.get("wh") or 0 for _, s in states)
         summary = {

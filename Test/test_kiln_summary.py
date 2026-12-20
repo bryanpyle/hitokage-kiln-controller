@@ -118,3 +118,12 @@ def test_no_false_deviation_before_the_first_target(kiln):
     s = kiln.summary.build()
     assert (s["state"], s["target"], s["max_deviation"]) == ("running", None, None)
     assert [(z["target"], z["deviation"]) for z in s["zones"]] == [(None, None)] * 2
+
+
+def test_scheduled_firing_that_did_not_start_is_a_problem(kiln):
+    kiln.schedule = {"status": "pending", "profile": "p", "start_at": 9.0}
+    assert kiln.summary.build()["problem"] is None
+    kiln.schedule = {"status": "skipped", "profile": "p", "start_at": 9.0, "message": "Kiln was already running."}
+    s = kiln.summary.build()
+    assert s["problem"] == "Scheduled firing didn't start: Kiln was already running."
+    assert s["next_firing"] is None
