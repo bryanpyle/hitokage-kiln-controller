@@ -2,6 +2,11 @@ import { useEffect, useState } from "react";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
+import Dialog from "@mui/material/Dialog";
+import DialogActions from "@mui/material/DialogActions";
+import DialogContent from "@mui/material/DialogContent";
+import DialogContentText from "@mui/material/DialogContentText";
+import DialogTitle from "@mui/material/DialogTitle";
 import Divider from "@mui/material/Divider";
 import FormControl from "@mui/material/FormControl";
 import InputLabel from "@mui/material/InputLabel";
@@ -59,6 +64,7 @@ export default function ControlPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [stopOpen, setStopOpen] = useState(false);
   // The parent re-renders on every poll / WebSocket tick, keeping this fresh.
   const now = Date.now();
 
@@ -77,6 +83,12 @@ export default function ControlPanel({
       onProfileChange(anyZoneState.profile);
     }
   }, [anyZoneState?.profile, anyZoneState?.state]);
+
+  // Close the stop confirmation if the firing ends while it is open, so it
+  // can't linger and reappear on the next run.
+  useEffect(() => {
+    if (isIdle) setStopOpen(false);
+  }, [isIdle]);
 
   // Progress + timing from the representative zone (same profile across all zones)
   const runtime = anyZoneState?.runtime ?? 0;
@@ -202,7 +214,7 @@ export default function ControlPanel({
             color="error"
             startIcon={<StopIcon />}
             disabled={isIdle || busy}
-            onClick={() => dispatch("stop")}
+            onClick={() => setStopOpen(true)}
           >
             Stop
           </Button>
@@ -250,6 +262,42 @@ export default function ControlPanel({
         onClose={() => setScheduleOpen(false)}
         onScheduled={onScheduleChange}
       />
+
+      {/* ── Stop confirmation ── */}
+      <Dialog
+        open={stopOpen}
+        onClose={() => setStopOpen(false)}
+        maxWidth="xs"
+        fullWidth
+        aria-labelledby="stop-dialog-title"
+        aria-describedby="stop-dialog-description"
+      >
+        <DialogTitle id="stop-dialog-title">Stop this firing?</DialogTitle>
+        <DialogContent>
+          <DialogContentText id="stop-dialog-description">
+            This ends the firing and turns the heat off in every zone. A stopped firing can't be
+            resumed.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          {/* Focused by default so a stray Enter doesn't end the firing */}
+          <Button autoFocus onClick={() => setStopOpen(false)}>
+            Keep firing
+          </Button>
+          <Button
+            variant="contained"
+            color="error"
+            startIcon={<StopIcon />}
+            disabled={busy}
+            onClick={() => {
+              setStopOpen(false);
+              dispatch("stop");
+            }}
+          >
+            Stop firing
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       {/* ── Profile run status (hidden when IDLE) ── */}
       {!isIdle && profileName && (
