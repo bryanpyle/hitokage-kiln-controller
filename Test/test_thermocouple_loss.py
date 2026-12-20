@@ -4,7 +4,7 @@ from unittest.mock import MagicMock
 import config
 import pytest
 
-from lib.oven import Max31855, Max31855_Error, Oven, Profile, TempSensorReal, ThermocoupleTracker, TempTracker
+from lib.oven import Max31855, Max31855_Error, Oven, Profile, SimulatedOven, TempSensorReal, ThermocoupleTracker, TempTracker
 
 
 class Sensor(TempSensorReal):
@@ -169,3 +169,15 @@ def test_data_pin_is_pulled_down(monkeypatch):
     monkeypatch.setattr("lib.oven.GPIO", gpio)
     Sensor().spi_setup()
     gpio.setup.assert_any_call(config.spi_miso, gpio.IN, pull_up_down=gpio.PUD_DOWN)
+
+
+@pytest.mark.parametrize("speedup", [1, 20])
+def test_firing_resumes_where_it_left_off(monkeypatch, speedup):
+    """A sped-up simulation used to jump ahead by the speed-up factor."""
+    monkeypatch.setattr(config, "sim_speedup_factor", speedup)
+    monkeypatch.setattr(SimulatedOven, "start", lambda self: None)
+    oven = SimulatedOven(automatic_restart_state_file="unused")
+    profile = Profile(json.dumps({"name": "p", "data": [[0, 75], [36000, 2000]]}))
+    oven.run_profile(profile, startat=100, allow_seek=False, trigger="restart")
+    oven.update_runtime()
+    assert oven.runtime == pytest.approx(6000, abs=20)

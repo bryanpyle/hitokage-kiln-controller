@@ -516,7 +516,7 @@ class Oven(threading.Thread, ABC):
         self.runtime = runtime
         # Anchor start_time so update_runtime() immediately returns `runtime`
         # (accounts for both user-specified startat and seek_start offset)
-        self.start_time = datetime.datetime.now() - datetime.timedelta(seconds=runtime)
+        self.start_time = self.get_start_time()
         self.profile = profile
         self.totaltime = profile.get_duration()
         self.trigger = trigger
