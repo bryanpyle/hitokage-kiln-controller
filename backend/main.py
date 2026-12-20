@@ -343,6 +343,7 @@ class ProfileBody(BaseModel):
     display_name: Optional[str] = None
     category: Optional[Literal["bisque", "glaze"]] = None
     favorite: bool = False
+    segment_names: Optional[list[Optional[str]]] = None  # one per segment; null = automatic
     temp_units: Optional[str] = None
 
 

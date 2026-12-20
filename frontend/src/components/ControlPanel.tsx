@@ -30,8 +30,10 @@ import {
   profileLabel,
   profileSeconds,
 } from "../api/profiles";
+import type { Segment } from "../api/segments";
 import type { FiringProfile, OvenState, ScheduledFiring } from "../types";
 import ProfileTags from "./ProfileTags";
+import SegmentStatus from "./SegmentStatus";
 import ScheduleDialog, { formatCountdown, formatWhen } from "./ScheduleDialog";
 
 interface ControlPanelProps {
@@ -43,6 +45,8 @@ interface ControlPanelProps {
   allZoneStates: OvenState[];
   profiles: FiringProfile[];
   tempScale: "c" | "f";
+  /** Segments of the schedule on the chart (the running one during a firing). */
+  segments: Segment[];
   /** Lifted state: the currently selected profile name. */
   selectedProfile: string;
   /** Callback to update selected profile in parent. */
@@ -67,6 +71,7 @@ export default function ControlPanel({
   allZoneStates,
   profiles,
   tempScale,
+  segments,
   selectedProfile,
   onProfileChange,
   schedule,
@@ -341,6 +346,7 @@ export default function ControlPanel({
       {!isIdle && profileName && (
         <>
           <Divider sx={{ my: 1.5 }} />
+          <SegmentStatus segments={segments} runtime={runtime} tempScale={tempScale} />
           <Box display="flex" alignItems="center" gap={2} flexWrap="wrap">
             {/* Profile name + progress */}
             <Box flex={1} minWidth={200}>

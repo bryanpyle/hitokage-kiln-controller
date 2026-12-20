@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { BacklogMessage, ChartPoint, FiringProfile, OvenState } from "../types";
-import { anchorsFromLog, appendAnchor, type TimeAnchor } from "./chartClock";
+import { anchorsFromLog, appendAnchor, startsNewFiring, type TimeAnchor } from "./chartClock";
 
 const MAX_LOG_POINTS = 600; // roughly 20 min at 2-second ticks
 
@@ -127,7 +127,7 @@ export function useOvenWebSocket(zone: number): UseOvenWsReturn {
 export function buildMultiZoneChartData(
   zoneData: Record<number, ZoneWsData>,
   zoneIds: number[]
-): { chartData: ChartPoint[]; scheduleData: ChartPoint[] } {
+): { chartData: ChartPoint[]; receivedProfile: FiringProfile | null } {
   const map = new Map<number, ChartPoint>();
 
   for (const zoneId of zoneIds) {
@@ -144,16 +144,10 @@ export function buildMultiZoneChartData(
   const chartData = Array.from(map.values()).sort((a, b) => a.time - b.time);
 
   // Schedule from the first zone that has an active profile
-  let scheduleData: ChartPoint[] = [];
-  for (const zoneId of zoneIds) {
-    const profile = zoneData[zoneId]?.activeProfile;
-    if (profile) {
-      scheduleData = profileToSchedulePoints(profile);
-      break;
-    }
-  }
+  const receivedProfile =
+    zoneIds.map((id) => zoneData[id]?.activeProfile).find((p) => !!p) ?? null;
 
-  return { chartData, scheduleData };
+  return { chartData, receivedProfile };
 }
 
 // ── Multi-zone WebSocket hook ────────────────────────────────────────────────
@@ -258,12 +252,17 @@ export function useAllZonesWebSocket(
           const prevZone: ZoneWsData = prev[zoneId]
             ? { ...emptyZone(), ...prev[zoneId] }
             : { ...emptyZone(), connected: true };
-          const next = [...prevZone.liveLog, s];
+          // Readings belong to one firing: start over on a new one, skip idle ones.
+          const log = prevZone.liveLog;
+          const isNew = startsNewFiring(log[log.length - 1]?.runtime, prevZone.state, s);
+          const next = s.state === "IDLE" ? log : isNew ? [s] : [...log, s];
           return {
             ...prev,
             [zoneId]: {
               ...prevZone,
               state: s,
+              // Sent once on connecting, so it doesn't describe a later firing.
+              activeProfile: isNew ? null : prevZone.activeProfile,
               liveLog: next.length > MAX_LOG_POINTS ? next.slice(next.length - MAX_LOG_POINTS) : next,
               heatOnSeconds: newAccumulated,
               anchors: appendAnchor(prevZone.anchors, prevZone.state, s),

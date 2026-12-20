@@ -3,6 +3,7 @@ import {
   Legend,
   Line,
   LineChart,
+  ReferenceArea,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -13,11 +14,15 @@ import Box from "@mui/material/Box";
 import Paper from "@mui/material/Paper";
 import Typography from "@mui/material/Typography";
 import { formatClock, sameDay, type ChartClock } from "../api/chartClock";
+import { segmentIndexAt, type Segment } from "../api/segments";
+import { secToMin } from "../api/useOvenWebSocket";
 import type { ChartPoint, ZoneConfig } from "../types";
 
 interface FiringChartProps {
   chartData: ChartPoint[];
   scheduleData: ChartPoint[];
+  /** Named segments of the schedule, labelled along the top. */
+  segments: Segment[];
   zones: ZoneConfig[];
   tempScale: "c" | "f";
   /** Maps chart minutes to local clock times; null shows hours only. */
@@ -57,6 +62,7 @@ const TARGET_COLOR = "#ffa726";   // orange
 export default function FiringChart({
   chartData,
   scheduleData,
+  segments,
   zones,
   tempScale,
   clock = null,
@@ -105,11 +111,39 @@ export default function FiringChart({
     );
   };
 
+  // Same rounding as the chart points, so a point on a boundary starts its segment.
+  const bands = segments.map((s) => ({ ...s, start: secToMin(s.start), end: secToMin(s.end) }));
+  const currentBand = nowMinute != null && bands.length > 0 ? segmentIndexAt(bands, nowMinute) : -1;
+
+  /** Segment name above the plot; left to the tooltip when the segment is too narrow. */
+  const renderBandLabel = (name: string, current: boolean) =>
+    function BandLabel({ viewBox }: { viewBox?: { x?: number; y?: number; width?: number } }) {
+      const { x = 0, y = 0, width = 0 } = viewBox ?? {};
+      if (width < name.length * 6.5 + 4) return <g />;
+      return (
+        <text
+          x={x + width / 2}
+          y={y - 7}
+          textAnchor="middle"
+          fontSize={11}
+          fontWeight={current ? 700 : 400}
+          fill={current ? TARGET_COLOR : "#aaa"}
+        >
+          {name}
+        </text>
+      );
+    };
+
   const tooltipLabel = (minute: number) => {
     const t = clock?.at(minute);
-    return t
-      ? `${formatHours(minute)} · ${t.projected ? "~" : ""}${formatClock(t.epoch, !sameDay(t.epoch, todayEpoch))}`
-      : formatHours(minute);
+    const parts = [formatHours(minute)];
+    if (t) {
+      parts.push(
+        `${t.projected ? "~" : ""}${formatClock(t.epoch, !sameDay(t.epoch, todayEpoch))}`
+      );
+    }
+    if (bands.length > 0) parts.push(bands[segmentIndexAt(bands, minute)].name);
+    return parts.join(" · ");
   };
 
   return (
@@ -129,7 +163,7 @@ export default function FiringChart({
         </Box>
       ) : (
         <ResponsiveContainer width="100%" height={380}>
-          <LineChart data={merged} margin={{ top: 20, right: 32, left: 0, bottom: 8 }}>
+          <LineChart data={merged} margin={{ top: 36, right: 32, left: 0, bottom: 8 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="#333" />
             <XAxis
               dataKey="time"
@@ -160,12 +194,27 @@ export default function FiringChart({
             />
             <Legend wrapperStyle={{ color: "#ccc" }} />
 
+            {/* Schedule segments: names along the top, dividers, current one shaded */}
+            {bands.map((b, i) => (
+              <ReferenceArea
+                key={`segment-${i}`}
+                x1={b.start}
+                x2={b.end}
+                fill={TARGET_COLOR}
+                fillOpacity={i === currentBand ? 0.12 : 0}
+                label={renderBandLabel(b.name, i === currentBand)}
+              />
+            ))}
+            {bands.slice(1).map((b, i) => (
+              <ReferenceLine key={`divider-${i}`} x={b.start} stroke="#555" strokeDasharray="1 4" />
+            ))}
+
             {nowMinute != null && (
               <ReferenceLine
                 x={nowMinute}
                 stroke="#bbb"
                 strokeDasharray="2 4"
-                label={{ value: "Now", position: "top", fill: "#bbb", fontSize: 11 }}
+                label={{ value: "Now", position: "top", offset: 20, fill: "#bbb", fontSize: 11 }}
               />
             )}
 

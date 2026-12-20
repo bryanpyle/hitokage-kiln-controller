@@ -62,5 +62,8 @@ The same data is stored in `firing-history.json` in `KILN_STATE_DIR`
 * `display_name` - readable name shown in the UI (defaults to `name`)
 * `category` - `"bisque"` or `"glaze"`; leave out for other profiles
 * `favorite` - `true` lists the profile first in the selection menu
+* `segment_names` - custom names for the profile's segments, one per pair of
+  neighbouring points, with `null` for an automatic name. Ignored if the count
+  doesn't match the points
 
 These can be set in the profile editor or in the profile's JSON file.

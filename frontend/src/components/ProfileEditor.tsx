@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import Autocomplete from "@mui/material/Autocomplete";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Checkbox from "@mui/material/Checkbox";
@@ -21,7 +22,16 @@ import Typography from "@mui/material/Typography";
 import AddIcon from "@mui/icons-material/Add";
 import DeleteIcon from "@mui/icons-material/Delete";
 import { CATEGORY_LABELS, profileLabel } from "../api/profiles";
+import { SEGMENT_TERMS, autoSegmentNames } from "../api/segments";
 import type { FiringProfile, ProfilePoint } from "../types";
+
+/** An editable point, with the custom name of the segment leading up to it. */
+interface PointRow {
+  point: ProfilePoint;
+  segmentName: string;
+}
+
+const byTime = (a: PointRow, b: PointRow) => a.point[0] - b.point[0];
 
 interface ProfileEditorProps {
   open: boolean;
@@ -51,7 +61,7 @@ export default function ProfileEditor({
   const [displayName, setDisplayName] = useState("");
   const [category, setCategory] = useState<FiringProfile["category"]>(null);
   const [favorite, setFavorite] = useState(false);
-  const [points, setPoints] = useState<ProfilePoint[]>([]);
+  const [points, setPoints] = useState<PointRow[]>([]);
 
   useEffect(() => {
     if (open) {
@@ -60,7 +70,14 @@ export default function ProfileEditor({
       setDisplayName(src.display_name ?? "");
       setCategory(src.category ?? null);
       setFavorite(src.favorite ?? false);
-      setPoints(src.data.map((p) => [p[0], p[1]] as ProfilePoint));
+      const sorted = [...src.data].sort((a, b) => a[0] - b[0]);
+      const names = src.segment_names?.length === sorted.length - 1 ? src.segment_names : [];
+      setPoints(
+        sorted.map(([s, t], i) => ({
+          point: [s, t],
+          segmentName: (i > 0 && names[i - 1]) || "",
+        }))
+      );
     }
   }, [open, initial]);
 
@@ -69,7 +86,7 @@ export default function ProfileEditor({
   function updateSec(i: number, val: string) {
     setPoints((prev) => {
       const next = [...prev];
-      next[i] = [Number(val), next[i][1]];
+      next[i] = { ...next[i], point: [Number(val), next[i].point[1]] };
       return next;
     });
   }
@@ -77,16 +94,20 @@ export default function ProfileEditor({
   function updateTemp(i: number, val: string) {
     setPoints((prev) => {
       const next = [...prev];
-      next[i] = [next[i][0], Number(val)];
+      next[i] = { ...next[i], point: [next[i].point[0], Number(val)] };
       return next;
     });
   }
 
+  function updateSegmentName(i: number, segmentName: string) {
+    setPoints((prev) => prev.map((row, idx) => (idx === i ? { ...row, segmentName } : row)));
+  }
+
   function addPoint() {
     setPoints((prev) => {
-      const lastSec = prev.length ? prev[prev.length - 1][0] + 3600 : 0;
-      const lastTemp = prev.length ? prev[prev.length - 1][1] : 100;
-      return [...prev, [lastSec, lastTemp]];
+      const lastSec = prev.length ? prev[prev.length - 1].point[0] + 3600 : 0;
+      const lastTemp = prev.length ? prev[prev.length - 1].point[1] : 100;
+      return [...prev, { point: [lastSec, lastTemp], segmentName: "" }];
     });
   }
 
@@ -95,16 +116,22 @@ export default function ProfileEditor({
   }
 
   function handleSave() {
-    const sorted = [...points].sort((a, b) => a[0] - b[0]);
+    const sorted = [...points].sort(byTime);
+    const names = sorted.slice(1).map((row) => row.segmentName.trim() || null);
     onSave({
       name: name.trim(),
       display_name: displayName.trim() || null,
       category,
       favorite,
       type: "profile",
-      data: sorted,
+      data: sorted.map((row) => row.point),
+      segment_names: names.some(Boolean) ? names : null,
     });
   }
+
+  // Automatic name per row, following time order even while rows are being edited.
+  const ordered = [...points].sort(byTime);
+  const autoNames = autoSegmentNames(ordered.map((row) => row.point), tempScale);
 
   const valid = name.trim().length > 0 && points.length >= 2;
 
@@ -161,6 +188,7 @@ export default function ProfileEditor({
 
         <Typography variant="body2" color="text.secondary" gutterBottom>
           Time is in seconds from start. Points will be auto-sorted by time.
+          Segment is the stretch leading up to each point; leave it blank for the automatic name.
         </Typography>
 
         <TableContainer component={Paper} variant="outlined" sx={{ mb: 1 }}>
@@ -169,11 +197,12 @@ export default function ProfileEditor({
               <TableRow>
                 <TableCell>Time (s)</TableCell>
                 <TableCell>{tempLabel}</TableCell>
+                <TableCell>Segment</TableCell>
                 <TableCell padding="checkbox" />
               </TableRow>
             </TableHead>
             <TableBody>
-              {points.map((pt, i) => (
+              {points.map(({ point: pt, segmentName }, i) => (
                 <TableRow key={i}>
                   <TableCell>
                     <TextField
@@ -194,6 +223,34 @@ export default function ProfileEditor({
                       inputProps={{ step: 1 }}
                       sx={{ width: 110 }}
                     />
+                  </TableCell>
+                  <TableCell>
+                    {ordered[0] === points[i] ? (
+                      <Typography variant="body2" color="text.secondary">
+                        Start
+                      </Typography>
+                    ) : (
+                      <Autocomplete
+                        freeSolo
+                        disableClearable
+                        size="small"
+                        options={SEGMENT_TERMS}
+                        inputValue={segmentName}
+                        onInputChange={(_, value) => updateSegmentName(i, value)}
+                        sx={{ minWidth: 150 }}
+                        renderInput={(params) => (
+                          <TextField
+                            {...params}
+                            placeholder={autoNames[ordered.indexOf(points[i]) - 1]}
+                            inputProps={{
+                              ...params.inputProps,
+                              maxLength: 24,
+                              "aria-label": "Segment name",
+                            }}
+                          />
+                        )}
+                      />
+                    )}
                   </TableCell>
                   <TableCell padding="checkbox">
                     <IconButton

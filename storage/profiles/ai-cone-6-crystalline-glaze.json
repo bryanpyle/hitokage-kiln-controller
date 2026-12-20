@@ -16,5 +16,6 @@
     ],
     "name": "ai-cone-6-crystalline-glaze",
     "display_name": "Cone 6 Crystalline Glaze",
-    "category": "glaze"
+    "category": "glaze",
+    "segment_names": [null, null, null, null, null, "Growth hold", null, "Growth hold", null, "Growth hold", null]
 }

@@ -14,7 +14,8 @@ import Typography from "@mui/material/Typography";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { fetchHistory, fetchProfiles } from "../api/http";
 import { labelForName } from "../api/profiles";
-import type { FiringProfile, FiringRecord, FiringZoneRun, ProfilePoint } from "../types";
+import { segmentsAsFired } from "../api/segments";
+import type { FiringProfile, FiringRecord, FiringZoneRun } from "../types";
 
 const POLL_MS = 30_000;
 
@@ -71,18 +72,7 @@ function coneSummary(zones: FiringZoneRun[]): string {
   return `${lo === hi ? lo : `${lo} to ${hi}`}${provisional ? " (provisional)" : ""}`;
 }
 
-/** Describe each profile segment as a ramp rate or a hold. */
-function segments(data: ProfilePoint[]) {
-  const pts = [...data].sort((a, b) => a[0] - b[0]);
-  return pts.slice(1).map(([t1, temp1], i) => {
-    const [t0, temp0] = pts[i];
-    const seconds = t1 - t0;
-    const rate = seconds > 0 ? ((temp1 - temp0) / seconds) * 3600 : 0;
-    return { from: temp0, to: temp1, seconds, rate };
-  });
-}
-
-function ProfileSegments({ firing }: { firing: FiringRecord }) {
+function ProfileSegments({ firing, profiles }: { firing: FiringRecord; profiles: FiringProfile[] }) {
   const unit = `°${firing.temp_scale.toUpperCase()}`;
   return (
     <Box flex="1 1 320px" minWidth={0}>
@@ -93,20 +83,22 @@ function ProfileSegments({ firing }: { firing: FiringRecord }) {
         <TableHead>
           <TableRow>
             <TableCell>Segment</TableCell>
+            <TableCell>Temperature</TableCell>
             <TableCell>Rate</TableCell>
             <TableCell align="right">Time</TableCell>
           </TableRow>
         </TableHead>
         <TableBody>
-          {segments(firing.profile_data).map((s, i) => (
+          {segmentsAsFired(firing.profile, firing.profile_data, profiles, firing.temp_scale).map((s, i) => (
             <TableRow key={i}>
+              <TableCell>{s.name}</TableCell>
               <TableCell>
                 {s.from === s.to
                   ? `Hold at ${Math.round(s.to)}${unit}`
                   : `${Math.round(s.from)} → ${Math.round(s.to)}${unit}`}
               </TableCell>
               <TableCell>{s.from === s.to ? "—" : `${Math.round(s.rate)}${unit}/h`}</TableCell>
-              <TableCell align="right">{formatDuration(s.seconds)}</TableCell>
+              <TableCell align="right">{formatDuration(s.end - s.start)}</TableCell>
             </TableRow>
           ))}
         </TableBody>
@@ -301,7 +293,7 @@ export default function HistoryPage() {
                       <TableCell colSpan={9} sx={{ py: 0 }}>
                         <Collapse in={isExpanded} unmountOnExit>
                           <Box display="flex" flexWrap="wrap" gap={3} py={2}>
-                            <ProfileSegments firing={f} />
+                            <ProfileSegments firing={f} profiles={profiles} />
                             <ZoneDetails firing={f} />
                           </Box>
                         </Collapse>

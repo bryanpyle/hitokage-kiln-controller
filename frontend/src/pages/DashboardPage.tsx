@@ -10,6 +10,7 @@ import PidStatsTable from "../components/PidStatsTable";
 import ZoneCard from "../components/ZoneCard";
 import { fetchConfig, fetchProfiles, fetchSchedule } from "../api/http";
 import { labelForName } from "../api/profiles";
+import { runningProfile, segmentsAsFired } from "../api/segments";
 import { firingClock, formatClock, scheduledClock, type ChartClock } from "../api/chartClock";
 import {
   useAllZonesWebSocket,
@@ -76,38 +77,40 @@ export default function DashboardPage() {
   }
 
   // Aggregated chart data across all zones
-  const { chartData: liveChartData, scheduleData: wsScheduleData } = buildMultiZoneChartData(zoneData, zoneIds);
+  const { chartData: liveChartData, receivedProfile } = buildMultiZoneChartData(zoneData, zoneIds);
 
   const kilnActive = !!anyZoneState && anyZoneState.state !== "IDLE";
   const pending = !kilnActive && schedule?.status === "pending" ? schedule : null;
   const scheduledProfile = pending ? profiles.find((p) => p.name === pending.profile) : undefined;
 
   let chartData: ChartPoint[] = liveChartData;
-  let scheduleData: ChartPoint[];
+  let shownProfile: FiringProfile | null;
   let clock: ChartClock | null = null;
   let clockNote: string;
   if (pending && scheduledProfile) {
     // Idle with a firing scheduled: preview it with its planned clock times.
     chartData = [];
-    scheduleData = profileToSchedulePoints(scheduledProfile);
+    shownProfile = scheduledProfile;
     clock = scheduledClock(pending.start_at, pending.startat);
     clockNote = `Scheduled: ${labelForName(profiles, pending.profile)}, starting ${formatClock(pending.start_at, true)}. Times assume the kiln keeps pace.`;
   } else {
-    // Show schedule from: WS backlog > running profile fallback > selected (idle preview)
-    scheduleData = wsScheduleData.length > 0
-      ? wsScheduleData
-      : (() => {
-          const name = runningProfileName ?? selectedProfile;
-          if (!name) return [];
-          const found = profiles.find((p) => p.name === name);
-          return found ? profileToSchedulePoints(found) : [];
-        })();
+    // Show the running schedule, else the last firing's, else the selected one (idle preview)
+    shownProfile = kilnActive
+      ? runningProfile(anyZoneState!, zoneData[anyZoneState!.zone]?.activeProfile ?? null, profiles)
+      : receivedProfile ?? profiles.find((p) => p.name === selectedProfile) ?? null;
     // Clock from the zone the control panel follows (else any zone with a recorded firing).
     const clockZone = kilnActive
       ? anyZoneState!.zone
       : zoneIds.find((id) => (zoneData[id]?.anchors.length ?? 0) > 0);
     const anchors = clockZone != null ? zoneData[clockZone]?.anchors ?? [] : [];
-    if (anchors.length > 0 && (kilnActive || wsScheduleData.length > 0)) {
+    // When idle, readings are only shown over the schedule they were fired with.
+    const lastFired = zoneIds
+      .map((id) => zoneData[id]?.liveLog ?? [])
+      .find((log) => log.length > 0)
+      ?.slice(-1)[0].profile;
+    const showsFiring = kilnActive || (!!lastFired && shownProfile?.name === lastFired);
+    if (!showsFiring) chartData = [];
+    if (anchors.length > 0 && showsFiring) {
       clock = firingClock(anchors, kilnActive);
       clockNote = kilnActive
         ? "Times marked ~ are estimates and move later if the kiln falls behind."
@@ -116,6 +119,10 @@ export default function DashboardPage() {
       clockNote = "Clock times appear when a firing is running or scheduled.";
     }
   }
+  const scheduleData = shownProfile ? profileToSchedulePoints(shownProfile) : [];
+  const segments = shownProfile
+    ? segmentsAsFired(shownProfile.name, shownProfile.data, profiles, config.temp_scale)
+    : [];
   const nowMinute = kilnActive ? anyZoneState!.runtime / 60 : null;
 
   // Per-zone PID stats for the combined table
@@ -150,6 +157,7 @@ export default function DashboardPage() {
         allZoneStates={allZoneStates}
         profiles={profiles}
         tempScale={config.temp_scale}
+        segments={segments}
         selectedProfile={selectedProfile}
         onProfileChange={setSelectedProfile}
         schedule={schedule}
@@ -178,6 +186,7 @@ export default function DashboardPage() {
       <FiringChart
         chartData={chartData}
         scheduleData={scheduleData}
+        segments={segments}
         zones={config.zones}
         tempScale={config.temp_scale}
         clock={clock}

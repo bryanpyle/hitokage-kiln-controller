@@ -13,6 +13,8 @@ export interface FiringProfile {
   display_name?: string | null;
   category?: "bisque" | "glaze" | null;
   favorite?: boolean;
+  /** Custom segment names, one per pair of neighbouring points; blank = automatic. */
+  segment_names?: (string | null)[] | null;
   type?: string;
   temp_units?: string;
   data: ProfilePoint[];

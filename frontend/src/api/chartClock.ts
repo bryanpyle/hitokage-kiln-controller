@@ -38,6 +38,19 @@ export function anchorsFromLog(log: OvenState[]): TimeAnchor[] {
   return log.map(toAnchor).filter((a): a is TimeAnchor => a !== null);
 }
 
+/** True when `s` is the first reading of a new firing: the kiln was idle, or runtime jumped back. */
+export function startsNewFiring(
+  lastRuntime: number | undefined,
+  prevState: OvenState | null,
+  s: OvenState
+): boolean {
+  if (s.state === "IDLE") return false;
+  return (
+    prevState?.state === "IDLE" ||
+    (lastRuntime !== undefined && s.runtime < lastRuntime - ANCHOR_SPACING_S)
+  );
+}
+
 /** Fold one live reading into the anchor list. */
 export function appendAnchor(
   anchors: TimeAnchor[],
@@ -47,8 +60,7 @@ export function appendAnchor(
   const a = toAnchor(s);
   if (!a) return anchors;
   const last = anchors[anchors.length - 1];
-  // A new firing: the kiln was idle, or runtime jumped backwards.
-  if (!last || prevState?.state === "IDLE" || a.runtime < last.runtime - ANCHOR_SPACING_S) {
+  if (!last || startsNewFiring(last.runtime, prevState, s)) {
     return [a];
   }
   const beforeLast = anchors[anchors.length - 2];
