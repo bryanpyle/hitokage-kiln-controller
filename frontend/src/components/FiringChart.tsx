@@ -169,9 +169,10 @@ export default function FiringChart({
               />
             )}
 
-            {/* Profile schedule curve (dashed, shared across all zones) */}
+            {/* Profile schedule (dashed, shared across all zones). Straight segments:
+                the controller ramps linearly between profile points. */}
             <Line
-              type="monotone"
+              type="linear"
               dataKey="schedule"
               name="Schedule"
               stroke={SCHEDULE_COLOR}
@@ -184,7 +185,7 @@ export default function FiringChart({
 
             {/* Shared PID target */}
             <Line
-              type="monotone"
+              type="linear"
               dataKey="target"
               name="Target"
               stroke={TARGET_COLOR}
