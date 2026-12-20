@@ -63,6 +63,25 @@ off there without affecting the others.
 Critical alerts sound even when the phone is silenced. Zones lag during ramps,
 drops and cooling, so Zone Off Target ignores those.
 
+## Live widget
+
+The **Kiln Live Activity** automation shows a firing as a Live Activity on the
+iPhone's Lock Screen and Dynamic Island: the segment, the estimated end, the
+average temperature and a progress bar. It needs iOS 17.2 or later, Home Assistant
+2026.7 or later, and Live Activities allowed for Home Assistant in iOS Settings.
+
+- It starts with the firing and updates at each new segment, when a problem starts
+  or clears, and every 5 minutes.
+- A problem turns it red. After 2 minutes without contact during a firing it shows
+  "Offline", and it goes back to normal when the kiln answers.
+- Apple ends a Live Activity after 8 hours, so the timer **Kiln live activity
+  restart** ends and restarts it every 7.5 hours. It disappears for a few seconds
+  then.
+- It clears when the firing ends. The Firing Ended alert says how it ended.
+
+The Lock Screen shows two lines of text, so zone temperatures are on the
+dashboard, not the widget.
+
 The alerts need Home Assistant, the broker and the phone's connection. They don't
 replace the controller's own safety shutoffs or checking on the kiln.
 
