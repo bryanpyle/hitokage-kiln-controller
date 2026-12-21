@@ -71,7 +71,10 @@ average temperature and a progress bar. It needs iOS 17.2 or later, Home Assista
 2026.7 or later, and Live Activities allowed for Home Assistant in iOS Settings.
 
 - It starts with the firing and updates at each new segment, when a problem starts
-  or clears, and every 5 minutes.
+  or clears, and every 3 minutes. Between updates the temperature can trail the
+  kiln by a few degrees during a ramp. Each update is a push, and Home Assistant's
+  push service limits how many a phone gets a day, so updating more often leaves
+  less room for the alerts on a long firing.
 - A problem turns it red. After 2 minutes without contact during a firing it shows
   "Offline", and it goes back to normal when the kiln answers.
 - Apple ends a Live Activity after 8 hours, so the timer **Kiln live activity
